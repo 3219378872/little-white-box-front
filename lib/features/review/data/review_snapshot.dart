@@ -39,12 +39,6 @@ class ReviewSnapshotView {
     return [...known, ...rest];
   }
 
-  /// 落地页主机名，用于高亮域名；地址无效时为空。
-  String get landingHost {
-    final uri = Uri.tryParse(landingUrl);
-    return uri == null ? '' : uri.host;
-  }
-
   /// 解析任务的 `snapshotJson`；无效 JSON 或非对象时返回 [valid] 为 false 的空快照。
   factory ReviewSnapshotView.parse(String raw) {
     Object? decoded;

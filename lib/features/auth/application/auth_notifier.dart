@@ -75,9 +75,6 @@ class AuthNotifier extends StateNotifier<AuthState> {
     unawaited(_serialize(_restoreSession));
   }
 
-  /// 路由刷新用的监听对象。
-  AuthChangeNotifier get listenable => _changeNotifier;
-
   // 冷启动恢复：本地访问令牌能解出有效 userId 则视为已登录（不做网络校验），
   // 否则清掉坏令牌并以匿名态结束加载。
   Future<void> _restoreSession() async {
@@ -263,21 +260,21 @@ class AuthNotifier extends StateNotifier<AuthState> {
   }
 }
 
-final _authChangeNotifierProvider = Provider((ref) => AuthChangeNotifier());
+/// 会话状态持有者与 GoRouter 共用同一个身份变更通知源。
+final authListenableProvider = Provider((ref) {
+  final notifier = AuthChangeNotifier();
+  ref.onDispose(notifier.dispose);
+  return notifier;
+});
 
 /// 全局会话状态。
 final authNotifierProvider = StateNotifierProvider<AuthNotifier, AuthState>((
   ref,
 ) {
   return AuthNotifier(
-    ref.read(_authChangeNotifierProvider),
+    ref.read(authListenableProvider),
     repository: ref.read(authRepositoryProvider),
   );
-});
-
-/// 供 GoRouter refreshListenable 使用
-final authListenableProvider = Provider<AuthChangeNotifier>((ref) {
-  return ref.read(_authChangeNotifierProvider);
 });
 
 /// Stable cache boundary for public and authenticated feature state. Access

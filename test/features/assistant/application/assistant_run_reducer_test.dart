@@ -281,7 +281,6 @@ final _runEventScenarios = <_RunScenario>[
     ],
     verify: (state, initial) {
       final message = _response(state);
-      expect(message.hasPendingConfirmation, isFalse);
       expect(
         message.toolSteps.map((step) => step.status),
         everyElement(AssistantToolStatus.completed),
@@ -311,7 +310,6 @@ final _runEventScenarios = <_RunScenario>[
     events: [_tool(AssistantEventType.confirmRequired, 'c1', summary: '写入记忆')],
     verify: (state, initial) {
       final message = _response(state);
-      expect(message.hasPendingConfirmation, isTrue);
       expect(
         message.toolSteps.single.status,
         AssistantToolStatus.awaitingConfirmation,

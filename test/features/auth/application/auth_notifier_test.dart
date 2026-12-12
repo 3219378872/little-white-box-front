@@ -156,7 +156,7 @@ void main() {
     await pumpEventQueue();
 
     var notifications = 0;
-    notifier.listenable.addListener(() => notifications++);
+    container.read(authListenableProvider).addListener(() => notifications++);
 
     await notifier.onLoginSuccess(
       7,

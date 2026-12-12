@@ -135,9 +135,6 @@ class PostEditorController extends StateNotifier<PostEditorState> {
     if (postId != null) _loadExistingPost(postId!);
   }
 
-  /// 是否为编辑已有帖子。
-  bool get isEditMode => postId != null;
-
   // 编辑模式先读原帖：回填草稿并记录版本，失败交给页面提示并退出。
   Future<void> _loadExistingPost(Object postId) async {
     try {

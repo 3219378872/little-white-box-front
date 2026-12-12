@@ -122,11 +122,6 @@ class AssistantMessage {
     this.memoryUndone = false,
   });
 
-  /// 有工具调用正在等待用户确认。
-  bool get hasPendingConfirmation => toolSteps.any(
-    (step) => step.status == AssistantToolStatus.awaitingConfirmation,
-  );
-
   /// 记忆变更系统提示，可撤销。
   bool get isMemoryChanged => kind == 'memory_changed';
 
@@ -233,9 +228,6 @@ class AssistantState {
 
   /// 发送请求不在途即可再发；活跃 run 期间如何处置由服务端决定。
   bool get canSend => !isSending;
-
-  /// 待重试命令的文本，没有时为空串。
-  String get pendingRetryMessage => pendingRetryCommand?.message ?? '';
 
   AssistantState copyWith({
     Object? sessionId,

@@ -20,7 +20,7 @@ void main() {
       'cta',
       'extra',
     ]);
-    expect(snapshot.landingHost, 'shop.example.com');
+    expect(snapshot.landingUrl, 'https://shop.example.com/p?q=1');
     expect(snapshot.media.single.mediaId.toString(), '12345678901234567');
     expect(snapshot.qualifications.single.industry, 'FINANCIAL');
     expect(snapshot.qualifications.single.validUntilMs, 1900000000000);

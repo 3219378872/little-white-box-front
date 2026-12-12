@@ -412,8 +412,6 @@ class MemoryRecord {
     this.createdAtMs = 0,
     this.updatedAtMs = 0,
   });
-
-  String get idText => jsonInt64Id(id);
 }
 
 /// 某个记忆分区的已用与上限。
