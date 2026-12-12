@@ -105,83 +105,8 @@ class AssistantEventStreamClient {
       );
     }
 
-    // 解码：逐帧转为事件，记录是否以终止事件或待答问题合法结束。
-    var terminal = false;
-    var waiting = false;
-    // 已离开 pending 的问题 ID：同一问题迟到的 pending 副本不能让流合法挂起。
-    final settledQuestionIds = <String>{};
-    try {
-      await for (final frame in _sseFrames(response.stream)) {
-        if (frame.data.trim().isEmpty) continue;
-        final decoded = decodeApiJson(frame.data);
-        if (decoded is! Map) {
-          throw const FormatException('assistant event is not an object');
-        }
-        final json = Map<String, dynamic>.from(decoded);
-        // 连接失败不是持久化的 run 事件：不推进 seq，也不因订阅失败把 run 判为失败。
-        if (json['type'] == 'transport_error') {
-          final error = json['error'];
-          if (error is! Map ||
-              error['message'] is! String ||
-              json['retryable'] is! bool) {
-            throw const FormatException('invalid assistant transport error');
-          }
-          throw AssistantStreamException(
-            error['message'] as String,
-            retryable: json['retryable'] as bool,
-          );
-        }
-        // 事件体缺 seq 时以 SSE id 补齐，保证断线续传游标前进。
-        if (frame.id.isNotEmpty && json['seq'] == null) {
-          json['seq'] = int.tryParse(frame.id) ?? 0;
-        }
-        final event = AssistantRunEvent.fromJson(json);
-        if (event.type == AssistantEventType.unknown) continue;
-        final question = event.questionRequest;
-        // 已结清问题的迟到副本完全不改动 waiting，以免覆盖另一个仍待回答的问题。
-        if (event.type == AssistantEventType.questionsRequired &&
-            !(question != null && settledQuestionIds.contains(question.id))) {
-          waiting = question?.isPending == true;
-        }
-        if (event.type == AssistantEventType.questionsResolved) {
-          waiting = false;
-        }
-        if ((event.type == AssistantEventType.questionsRequired ||
-                event.type == AssistantEventType.questionsResolved) &&
-            question != null &&
-            !question.isPending) {
-          settledQuestionIds.add(question.id);
-        }
-        yield event;
-        if (event.isTerminal) {
-          terminal = true;
-          break;
-        }
-      }
-    } on FormatException {
-      throw const AssistantStreamException(
-        'Assistant 返回了无效事件',
-        retryable: false,
-      );
-    } on JsonUnsupportedObjectError {
-      throw const AssistantStreamException(
-        'Assistant 返回了无效事件',
-        retryable: false,
-      );
-    } on AssistantStreamException {
-      rethrow;
-    } catch (error) {
-      // 读流中途断开仍可续订；底层异常文本不展示给用户。
-      throw AssistantStreamException(
-        'Assistant 连接中断，请重试',
-        detail: error.toString(),
-      );
-    }
-
-    // 既没终止也没等待用户回答就断开，交给连接层按可重试处理。
-    if (!terminal && !waiting) {
-      throw const AssistantStreamException('Assistant 连接意外中断');
-    }
+    // 直接委托给变换后的响应流。取消订阅不必等服务器再发送一帧。
+    yield* _events(response.stream);
   }
 
   // 组装带续传游标与鉴权头的 GET；同时返回所用会话快照供失败时刷新。
@@ -220,34 +145,111 @@ class AssistantEventStreamClient {
     return (request, session);
   }
 
-  // 最小 SSE 分帧：只认 id/data 字段，忽略注释行，空行结束一帧。
-  static Stream<_SseFrame> _sseFrames(Stream<List<int>> bytes) async* {
-    final dataLines = <String>[];
+  // 每条连接持有自己的分帧状态。终止事件立即关闭，流尾仍交付最后一帧。
+  static Stream<AssistantRunEvent> _events(Stream<List<int>> bytes) {
+    final data = <String>[];
+    final settled = <String>{};
     var id = '';
-    await for (final line
-        in bytes.transform(utf8.decoder).transform(const LineSplitter())) {
-      if (line.isEmpty) {
-        if (dataLines.isNotEmpty) {
-          yield _SseFrame(id: id, data: dataLines.join('\n'));
-          dataLines.clear();
-          id = '';
+    var waiting = false;
+
+    void fail(
+      Object error,
+      StackTrace trace,
+      EventSink<AssistantRunEvent> sink,
+    ) {
+      final failure = switch (error) {
+        AssistantStreamException e => e,
+        FormatException() || JsonUnsupportedObjectError() =>
+          const AssistantStreamException('Assistant 返回了无效事件', retryable: false),
+        _ => AssistantStreamException(
+          'Assistant 连接中断，请重试',
+          detail: error.toString(),
+        ),
+      };
+      sink
+        ..addError(failure, trace)
+        ..close();
+    }
+
+    // 返回 true 表示已终止。迟到的 pending 副本不能覆盖另一个待答问题。
+    bool flush(EventSink<AssistantRunEvent> sink) {
+      if (data.isEmpty) return false;
+      try {
+        final event = _parseEvent(id, data.join('\n'));
+        data.clear();
+        id = '';
+        if (event == null) return false;
+        final question = event.questionRequest;
+        if (event.type == AssistantEventType.questionsRequired &&
+            !settled.contains(question?.id)) {
+          waiting = question?.isPending == true;
         }
-        continue;
+        if (event.type == AssistantEventType.questionsResolved) waiting = false;
+        if ((event.type == AssistantEventType.questionsRequired ||
+                event.type == AssistantEventType.questionsResolved) &&
+            question != null &&
+            !question.isPending) {
+          settled.add(question.id);
+        }
+        sink.add(event);
+        if (!event.isTerminal) return false;
+        sink.close();
+      } catch (error, trace) {
+        fail(error, trace, sink);
       }
-      if (line.startsWith(':')) continue;
-      if (line.startsWith('id:')) {
-        id = line.substring(3).trim();
-        continue;
+      return true;
+    }
+
+    return bytes
+        .transform(utf8.decoder)
+        .transform(const LineSplitter())
+        .transform(
+          StreamTransformer.fromHandlers(
+            handleData: (line, sink) {
+              if (line.isEmpty) {
+                flush(sink);
+              } else if (line.startsWith('id:')) {
+                id = line.substring(3).trim();
+              } else if (line.startsWith('data:')) {
+                data.add(line.substring(line.startsWith('data: ') ? 6 : 5));
+              }
+            },
+            handleError: fail,
+            handleDone: (sink) {
+              if (flush(sink)) return;
+              if (!waiting) {
+                sink.addError(
+                  const AssistantStreamException('Assistant 连接意外中断'),
+                );
+              }
+              sink.close();
+            },
+          ),
+        );
+  }
+
+  static AssistantRunEvent? _parseEvent(String id, String data) {
+    if (data.trim().isEmpty) return null;
+    final json = decodeApiJson(data);
+    if (json is! Map<String, dynamic>) {
+      throw const FormatException('assistant event is not an object');
+    }
+    // 连接失败不推进 seq，也不把 run 判为失败。
+    if (json['type'] == 'transport_error') {
+      final error = json['error'];
+      if (error is! Map ||
+          error['message'] is! String ||
+          json['retryable'] is! bool) {
+        throw const FormatException('invalid assistant transport error');
       }
-      if (!line.startsWith('data:')) continue;
-      var value = line.substring(5);
-      if (value.startsWith(' ')) value = value.substring(1);
-      dataLines.add(value);
+      throw AssistantStreamException(
+        error['message'] as String,
+        retryable: json['retryable'] as bool,
+      );
     }
-    // 流尾缺少空行时仍交付最后一帧。
-    if (dataLines.isNotEmpty) {
-      yield _SseFrame(id: id, data: dataLines.join('\n'));
-    }
+    if (id.isNotEmpty) json['seq'] ??= int.tryParse(id) ?? 0;
+    final event = AssistantRunEvent.fromJson(json);
+    return event.type == AssistantEventType.unknown ? null : event;
   }
 
   // 把握手失败的响应体转成 ApiException：无业务码的英文文本（代理错误页等）由
@@ -289,12 +291,4 @@ class AssistantEventStreamClient {
   static Future<String?> _defaultAccessToken() async {
     return (await getTokens())?.accessToken;
   }
-}
-
-// 一个已拼好多行 data 的 SSE 帧及其 id。
-class _SseFrame {
-  final String id;
-  final String data;
-
-  const _SseFrame({required this.id, required this.data});
 }

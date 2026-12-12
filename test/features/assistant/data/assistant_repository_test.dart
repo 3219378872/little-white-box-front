@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:xiaobaihe_app/core/api/api_exceptions.dart';
+import 'package:xiaobaihe_app/core/api/json_int64.dart';
 import 'package:xiaobaihe_app/core/auth/session_tokens.dart';
 import 'package:xiaobaihe_app/features/assistant/data/assistant_models.dart';
 import 'package:xiaobaihe_app/features/assistant/data/assistant_repository.dart';
@@ -18,44 +19,53 @@ void main() {
     setApiClient(http.Client());
   });
 
+  AssistantRepository streamRepository(
+    Stream<List<int>> body, {
+    int status = 200,
+  }) => AssistantRepository(
+    client: _CapturingClient((_) => http.StreamedResponse(body, status)),
+    baseUrl: 'http://gateway.test',
+    loadAccessToken: () async => 'test-token',
+  );
+
+  AssistantRepository repositoryFor(List<String> frames) =>
+      streamRepository(Stream.value(utf8.encode(frames.join())));
+
+  // 构造一条问题事件帧；[id] 区分问题，[status] 决定是否仍待回答。
+  String questionFrame(String type, String id, String status, int seq) {
+    final payload = jsonEncode({
+      'type': type,
+      'runId': 21,
+      'seq': seq,
+      'questionRequest': {
+        'id': id,
+        'runId': 21,
+        'messageId': 31,
+        'status': status,
+        'deadlineMs': 4102444800000,
+        'questions': [
+          {
+            'id': 'q',
+            'text': '优先级？',
+            'selection': 'single',
+            'options': [
+              {'id': 'a', 'label': '成本'},
+              {'id': 'b', 'label': '体验'},
+            ],
+          },
+        ],
+        'answers': [],
+      },
+    });
+    return 'id: $seq\ndata: $payload\n\n';
+  }
+
   test(
     'a durable question may suspend the stream without a fake failure',
     () async {
-      final payload = jsonEncode({
-        'type': 'questions_required',
-        'runId': 21,
-        'seq': 1,
-        'questionRequest': {
-          'id': 'q1',
-          'runId': 21,
-          'messageId': 31,
-          'status': 'pending',
-          'deadlineMs': 4102444800000,
-          'questions': [
-            {
-              'id': 'q',
-              'text': '优先级？',
-              'selection': 'single',
-              'options': [
-                {'id': 'a', 'label': '成本'},
-                {'id': 'b', 'label': '体验'},
-              ],
-            },
-          ],
-          'answers': [],
-        },
-      });
-      final client = _CapturingClient(
-        (_) => http.StreamedResponse(
-          Stream.value(utf8.encode('data: $payload\n\n')),
-          200,
-        ),
-      );
-      final repository = AssistantRepository(
-        client: client,
-        baseUrl: 'http://gateway.test',
-        loadAccessToken: () async => 'test-token',
-      );
+      final repository = repositoryFor([
+        questionFrame('questions_required', 'q1', 'pending', 1),
+      ]);
       final events = await repository.runEvents(runId: 21).toList();
       expect(events, hasLength(1));
       expect(events.single.questionRequest!.isPending, isTrue);
@@ -64,47 +74,6 @@ void main() {
   );
 
   group('late pending copies of a resolved question', () {
-    // 构造一条问题事件帧；[id] 区分问题，[status] 决定是否仍待回答。
-    String questionFrame(String type, String id, String status, int seq) {
-      final payload = jsonEncode({
-        'type': type,
-        'runId': 21,
-        'seq': seq,
-        'questionRequest': {
-          'id': id,
-          'runId': 21,
-          'messageId': 31,
-          'status': status,
-          'deadlineMs': 4102444800000,
-          'questions': [
-            {
-              'id': 'q',
-              'text': '优先级？',
-              'selection': 'single',
-              'options': [
-                {'id': 'a', 'label': '成本'},
-              ],
-            },
-          ],
-          'answers': [],
-        },
-      });
-      return 'id: $seq\ndata: $payload\n\n';
-    }
-
-    // 以给定帧序列作为一次 SSE 响应体，流在最后一帧后直接结束。
-    AssistantRepository repositoryFor(List<String> frames) =>
-        AssistantRepository(
-          client: _CapturingClient(
-            (_) => http.StreamedResponse(
-              Stream.value(utf8.encode(frames.join())),
-              200,
-            ),
-          ),
-          baseUrl: 'http://gateway.test',
-          loadAccessToken: () async => 'test-token',
-        );
-
     test('do not let an unterminated stream end silently', () async {
       final repository = repositoryFor([
         questionFrame('questions_required', 'q1', 'pending', 1),
@@ -147,15 +116,9 @@ void main() {
 
   for (final status in [403, 404, 429, 503]) {
     test('HTTP $status subscription rejection keeps retryability', () async {
-      final repository = AssistantRepository(
-        client: _CapturingClient(
-          (_) => http.StreamedResponse(
-            Stream.value(utf8.encode('{"code":3,"message":"rejected"}')),
-            status,
-          ),
-        ),
-        baseUrl: 'http://gateway.test',
-        loadAccessToken: () async => 'test-token',
+      final repository = streamRepository(
+        Stream.value(utf8.encode('{"code":3,"message":"rejected"}')),
+        status: status,
       );
       await expectLater(
         repository.runEvents(runId: 21).toList(),
@@ -171,51 +134,36 @@ void main() {
   }
 
   for (final retryable in [true, false]) {
-    test(
-      'transport failure preserves retryability=$retryable and event cursor',
-      () async {
-        final payload = jsonEncode({
-          'type': 'transport_error',
-          'error': {'code': 3, 'message': 'subscription failed'},
-          'retryable': retryable,
-        });
-        final client = _CapturingClient(
-          (_) => http.StreamedResponse(
-            Stream.value(
-              utf8.encode(
-                'id: 6\ndata: {"type":"token","runId":21,"seq":6,"text":"partial"}\n\n'
-                'event: transport_error\ndata: $payload\n\n',
+    test('transport failure preserves retryability=$retryable and event cursor', () async {
+      final payload = jsonEncode({
+        'type': 'transport_error',
+        'error': {'code': 3, 'message': 'subscription failed'},
+        'retryable': retryable,
+      });
+      final repository = repositoryFor([
+        'id: 6\ndata: {"type":"token","runId":21,"seq":6,"text":"partial"}\n\n',
+        'event: transport_error\ndata: $payload\n\n',
+      ]);
+      final received = <AssistantRunEvent>[];
+      await expectLater(
+        repository.runEvents(runId: 21).map((event) {
+          received.add(event);
+          return event;
+        }).toList(),
+        throwsA(
+          isA<AssistantStreamException>()
+              .having((error) => error.retryable, 'retryable', retryable)
+              .having(
+                (error) => error.message,
+                'message',
+                'subscription failed',
               ),
-            ),
-            200,
-          ),
-        );
-        final repository = AssistantRepository(
-          client: client,
-          baseUrl: 'http://gateway.test',
-          loadAccessToken: () async => 'test-token',
-        );
-        final received = <AssistantRunEvent>[];
-        await expectLater(
-          repository.runEvents(runId: 21).map((event) {
-            received.add(event);
-            return event;
-          }).toList(),
-          throwsA(
-            isA<AssistantStreamException>()
-                .having((error) => error.retryable, 'retryable', retryable)
-                .having(
-                  (error) => error.message,
-                  'message',
-                  'subscription failed',
-                ),
-          ),
-        );
-        expect(received, hasLength(1));
-        expect(received.single.seq, 6);
-        expect(received.single.isTerminal, isFalse);
-      },
-    );
+        ),
+      );
+      expect(received, hasLength(1));
+      expect(received.single.seq, 6);
+      expect(received.single.isTerminal, isFalse);
+    });
   }
 
   test('parses fragmented token, source_card, and done SSE events', () async {
@@ -261,26 +209,12 @@ void main() {
   });
 
   test('parses response reset and replacement stream ids', () async {
-    final client = _CapturingClient(
-      (_) => http.StreamedResponse(
-        Stream.value(
-          utf8.encode(
-            [
-              'data: {"type":"token","text":"partial","streamId":"attempt-1","seq":1}\n\n',
-              'data: {"type":"response_reset","streamId":"attempt-1","seq":2}\n\n',
-              'data: {"type":"token","text":"final","streamId":"attempt-2","seq":3}\n\n',
-              'data: {"type":"done","seq":4}\n\n',
-            ].join(),
-          ),
-        ),
-        200,
-      ),
-    );
-    final repository = AssistantRepository(
-      client: client,
-      baseUrl: 'http://gateway.test',
-      loadAccessToken: () async => null,
-    );
+    final repository = repositoryFor([
+      'data: {"type":"token","text":"partial","streamId":"attempt-1","seq":1}\n\n',
+      'data: {"type":"response_reset","streamId":"attempt-1","seq":2}\n\n',
+      'data: {"type":"token","text":"final","streamId":"attempt-2","seq":3}\n\n',
+      'data: {"type":"done","seq":4}\n\n',
+    ]);
 
     final events = await repository.runEvents(runId: 21).toList();
 
@@ -296,19 +230,9 @@ void main() {
   });
 
   test('rejects response reset without a stream id', () async {
-    final client = _CapturingClient(
-      (_) => http.StreamedResponse(
-        Stream.value(
-          utf8.encode('data: {"type":"response_reset","seq":1}\n\n'),
-        ),
-        200,
-      ),
-    );
-    final repository = AssistantRepository(
-      client: client,
-      baseUrl: 'http://gateway.test',
-      loadAccessToken: () async => null,
-    );
+    final repository = repositoryFor([
+      'data: {"type":"response_reset","seq":1}\n\n',
+    ]);
 
     await expectLater(
       repository.runEvents(runId: 21).toList(),
@@ -323,21 +247,9 @@ void main() {
   });
 
   test('reports a closed stream without a terminal event', () async {
-    final client = _CapturingClient(
-      (_) => http.StreamedResponse(
-        Stream.value(
-          utf8.encode(
-            'data: {"type":"token","text":"partial","runId":21,"seq":1}\n\n',
-          ),
-        ),
-        200,
-      ),
-    );
-    final repository = AssistantRepository(
-      client: client,
-      baseUrl: 'http://gateway.test',
-      loadAccessToken: () async => null,
-    );
+    final repository = repositoryFor([
+      'data: {"type":"token","text":"partial","runId":21,"seq":1}\n\n',
+    ]);
 
     await expectLater(
       repository.runEvents(runId: 21).toList(),
@@ -352,25 +264,11 @@ void main() {
   });
 
   test('skips unknown SSE types instead of terminating the stream', () async {
-    final client = _CapturingClient(
-      (_) => http.StreamedResponse(
-        Stream.value(
-          utf8.encode(
-            [
-              'data: {"type":"future_event","text":"ignore me"}\n\n',
-              'data: {"type":"token","text":"ok","seq":1}\n\n',
-              'data: {"type":"done","seq":2}\n\n',
-            ].join(),
-          ),
-        ),
-        200,
-      ),
-    );
-    final repository = AssistantRepository(
-      client: client,
-      baseUrl: 'http://gateway.test',
-      loadAccessToken: () async => null,
-    );
+    final repository = repositoryFor([
+      'data: {"type":"future_event","text":"ignore me"}\n\n',
+      'data: {"type":"token","text":"ok","seq":1}\n\n',
+      'data: {"type":"done","seq":2}\n\n',
+    ]);
 
     final events = await repository.runEvents(runId: 21).toList();
     expect(events.map((event) => event.type), [
@@ -380,21 +278,9 @@ void main() {
   });
 
   test('parses a structured error event as a terminal response', () async {
-    final client = _CapturingClient(
-      (_) => http.StreamedResponse(
-        Stream.value(
-          utf8.encode(
-            'data: {"type":"error","text":"quota reached","degraded":true,"errorCode":"QUOTA_EXCEEDED"}\n\n',
-          ),
-        ),
-        200,
-      ),
-    );
-    final repository = AssistantRepository(
-      client: client,
-      baseUrl: 'http://gateway.test',
-      loadAccessToken: () async => null,
-    );
+    final repository = repositoryFor([
+      'data: {"type":"error","text":"quota reached","degraded":true,"errorCode":"QUOTA_EXCEEDED"}\n\n',
+    ]);
 
     final events = await repository.runEvents(runId: 21).toList();
     expect(events.single.type, AssistantEventType.error);
@@ -402,11 +288,9 @@ void main() {
   });
 
   test('post sends contextPostId with requestId and attachments', () async {
-    late Map<String, dynamic> body;
+    late String wire;
     final apiClient = _JsonApiClient((request) async {
-      body = Map<String, dynamic>.from(
-        jsonDecode(request.body) as Map<String, dynamic>,
-      );
+      wire = request.body;
       return http.Response(
         jsonEncode({
           'messageId': 11,
@@ -429,8 +313,10 @@ void main() {
       ],
     );
 
+    expect(wire, matches(RegExp(r'"contextPostId"\s*:\s*9007199254740993\b')));
+    final body = decodeApiJson(wire) as Map<String, dynamic>;
     expect(body['requestId'], 'request-1');
-    expect(body['contextPostId'].toString(), '9007199254740993');
+    expect(body['contextPostId'], '9007199254740993');
     expect(body['attachments'], hasLength(1));
   });
 
@@ -471,37 +357,42 @@ void main() {
     expect(newer.messages.single.id, 9);
   });
 
+  for (final active in [false, true]) {
+    test(
+      'canceling an ${active ? "active" : "idle"} subscription cancels HTTP without waiting for more bytes',
+      () async {
+        final listening = Completer<void>();
+        final body = StreamController<List<int>>(onListen: listening.complete);
+        addTearDown(body.close);
+        final first = Completer<AssistantRunEvent>();
+        final subscription = streamRepository(body.stream)
+            .runEvents(runId: 21)
+            .listen(first.complete);
+
+        await listening.future;
+        if (active) {
+          body.add(
+            utf8.encode('data: {"type":"token","text":"partial","seq":1}\n\n'),
+          );
+          expect((await first.future).text, 'partial');
+        }
+        await subscription.cancel();
+        expect(body.hasListener, isFalse);
+      },
+    );
+  }
+
   test(
-    'canceling the event subscription cancels the HTTP body stream',
+    'terminal event releases HTTP before the server closes the response',
     () async {
-      final canceled = Completer<void>();
-      final controller = StreamController<List<int>>(
-        onCancel: () {
-          if (!canceled.isCompleted) canceled.complete();
-        },
-      );
-      addTearDown(controller.close);
-      final client = _CapturingClient(
-        (_) => http.StreamedResponse(controller.stream, 200),
-      );
-      final repository = AssistantRepository(
-        client: client,
-        baseUrl: 'http://gateway.test',
-        loadAccessToken: () async => null,
-      );
-      final token = Completer<void>();
-      final subscription = repository.runEvents(runId: 21).listen((event) {
-        if (!token.isCompleted) token.complete();
-      });
-
-      await Future<void>.delayed(Duration.zero);
-      controller.add(
-        utf8.encode('data: {"type":"token","text":"partial","seq":1}\n\n'),
-      );
-      await token.future;
-      await subscription.cancel();
-
-      await expectLater(canceled.future, completes);
+      final body = StreamController<List<int>>();
+      addTearDown(body.close);
+      final result = streamRepository(body.stream)
+          .runEvents(runId: 21)
+          .toList();
+      body.add(utf8.encode('id: 7\ndata: {"type":"done"}\n\ndata: bad\n\n'));
+      expect((await result).single.seq, 7);
+      expect(body.hasListener, isFalse);
     },
   );
 
