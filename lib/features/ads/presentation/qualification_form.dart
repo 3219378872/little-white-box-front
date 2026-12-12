@@ -9,6 +9,7 @@ import '../../../core/widgets/app_section.dart';
 import '../../../core/widgets/app_toast.dart';
 import '../../../sdk/data/gateway.dart';
 import '../application/ad_commands.dart';
+import 'ad_asset_form_state.dart';
 import 'ad_labels.dart';
 
 /// 上传证件并提交一份目标市场的行业资质（FX-110）。
@@ -28,16 +29,13 @@ class QualificationForm extends ConsumerStatefulWidget {
   ConsumerState<QualificationForm> createState() => _QualificationFormState();
 }
 
-class _QualificationFormState extends ConsumerState<QualificationForm> {
+class _QualificationFormState extends AdAssetFormState<QualificationForm> {
   final _validUntil = TextEditingController();
   String? _market;
   String _industry = qualificationIndustries.first;
   AdAssetResp? _document;
   String _documentName = '';
-  bool _uploading = false;
   bool _busy = false;
-  // 每次选择证件或页面释放时递增，使进行中的上传结果作废。
-  int _uploadGeneration = 0;
 
   @override
   void initState() {
@@ -58,41 +56,21 @@ class _QualificationFormState extends ConsumerState<QualificationForm> {
 
   @override
   void dispose() {
-    _uploadGeneration++;
     _validUntil.dispose();
     super.dispose();
   }
 
   AdvertiserCommands get _commands => ref.read(advertiserCommandsProvider);
 
-  // 选择并上传证件；离开页面或再次选择后，旧上传结果不再写回表单。
-  Future<void> _pickDocument() async {
-    final file = await _commands.pickDocument();
-    if (file == null || !mounted) return;
-    final generation = ++_uploadGeneration;
-    setState(() => _uploading = true);
-    try {
-      final asset = await _commands.uploadDocument(
-        file,
-        isCurrent: () => mounted && generation == _uploadGeneration,
-      );
-      if (!mounted || generation != _uploadGeneration) return;
-      setState(() {
-        _document = asset;
-        _documentName = file.name;
-      });
-    } catch (error) {
-      if (mounted) {
-        showAppError(context, '证件上传失败：${friendlyErrorMessage(error)}');
-      }
-    } finally {
-      if (mounted && generation == _uploadGeneration) {
-        setState(() => _uploading = false);
-      }
-    }
-  }
+  Future<void> _pickDocument() => pickAndUpload(
+    _commands.document,
+    label: '证件',
+    onUploaded: (asset, filename) {
+      _document = asset;
+      _documentName = filename;
+    },
+  );
 
-  // 校验、幂等键与刷新由 AdvertiserCommands 负责；页面只管表单、忙碌态与提示。
   Future<void> _submit() async {
     setState(() => _busy = true);
     try {
@@ -184,8 +162,8 @@ class _QualificationFormState extends ConsumerState<QualificationForm> {
                 variant: FButtonVariant.outline,
                 mainAxisSize: MainAxisSize.min,
                 prefix: const Icon(FLucideIcons.upload),
-                onPress: _uploading ? null : _pickDocument,
-                child: Text(_uploading ? '上传中…' : '上传证件'),
+                onPress: uploading ? null : _pickDocument,
+                child: Text(uploading ? '上传中…' : '上传证件'),
               ),
               const SizedBox(width: AppTheme.space2),
               Expanded(
@@ -213,7 +191,7 @@ class _QualificationFormState extends ConsumerState<QualificationForm> {
           // 证件上传未完成时不能提交，避免带上旧证件或缺少证件。
           FButton(
             key: const Key('qualification-submit'),
-            onPress: _busy || _uploading ? null : _submit,
+            onPress: _busy || uploading ? null : _submit,
             child: Text(_busy ? '提交中…' : '提交资质'),
           ),
         ],

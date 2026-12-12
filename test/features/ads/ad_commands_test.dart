@@ -14,6 +14,8 @@ import 'package:xiaobaihe_app/features/ads/data/ads_repository.dart';
 import 'package:xiaobaihe_app/features/ads/presentation/ad_labels.dart';
 import 'package:xiaobaihe_app/sdk/data/gateway.dart';
 
+import '../../helpers/memory_xfile.dart';
+
 // 按脚本依次抛出给定错误（null 表示成功），记录每次写请求携带的幂等键。
 class _ScriptedAdsRepository extends AdsRepository {
   final List<ApiException?> outcomes;
@@ -43,7 +45,7 @@ class _ScriptedAdsRepository extends AdsRepository {
   @override
   Future<AdAssetResp> uploadAsset({
     required AdAssetKind kind,
-    required XFile file,
+    required AdAssetFile file,
     required String idempotencyKey,
     bool Function()? isCurrent,
   }) async {
@@ -150,71 +152,74 @@ void main() {
     expect(repository.keys, hasLength(1));
   });
 
+  test(
+    'rejects empty, oversized and changed files before sending private assets',
+    () async {
+      final repository = _ScriptedAdsRepository([]);
+      final commands = containerWith(repository)
+          .read(advertiserCommandsProvider);
+      for (final file in [
+        MemoryXFile([], name: 'empty'),
+        MemoryXFile([1], name: 'big', reportedLength: maxAdAssetBytes + 1),
+        MemoryXFile([1], name: 'changed', reportedLength: 2),
+      ]) {
+        await expectLater(
+          commands.document.upload(file, isCurrent: () => true),
+          throwsA(
+            isA<ApiException>().having(
+              (error) => error.message,
+              'message',
+              file.name == 'changed' ? '文件大小已变化，请重新选择' : '文件须为 1 字节至 2 MiB',
+            ),
+          ),
+        );
+      }
+      expect(repository.keys, isEmpty);
+    },
+  );
+
   // 每次选择都得到新的 XFile 实例，模拟用户重新选中同一份或另一份文件。
   XFile picked(List<int> bytes, {String name = 'license.pdf'}) =>
       XFile.fromData(Uint8List.fromList(bytes), name: name);
 
-  // 上传脚本：网络失败 → 重选同一文件；成功 → 再传同一文件；换内容；换文件名。
-  List<ApiException?> uploadScript() => [
-    const ApiException('offline'),
-    null,
-    null,
-    null,
-    null,
-  ];
+  for (final kind in AdAssetKind.values) {
+    test(
+      '$kind reuses a failed upload key only for the same content and filename',
+      () async {
+        final repository = _ScriptedAdsRepository([
+          const ApiException('offline'),
+          null,
+          null,
+          null,
+          null,
+        ]);
+        final container = containerWith(repository);
+        final subscription = container.listen(
+          kind == AdAssetKind.document
+              ? advertiserCommandsProvider.select((value) => value.document)
+              : adEditorCommandsProvider(null)
+                    .select((value) => value.creative),
+          (_, _) {},
+        );
+        addTearDown(subscription.close);
+        Future<AdAssetResp> upload(XFile file) =>
+            subscription.read().upload(file, isCurrent: () => true);
 
-  // 断言同一文件的网络重试复用键，成功、换内容或换文件名后都换新键。
-  void expectUploadKeys(List<String> keys) {
-    expect(keys, hasLength(5));
-    expect(keys[1], keys[0]);
-    expect(keys[2], isNot(keys[1]));
-    expect(keys[3], isNot(keys[2]));
-    expect(keys[4], isNot(keys[3]));
+        await expectLater(
+          upload(picked([1, 2, 3])),
+          throwsA(isA<ApiException>()),
+        );
+        await upload(picked([1, 2, 3]));
+        await upload(picked([1, 2, 3]));
+        await upload(picked([1, 2, 4]));
+        await upload(picked([1, 2, 4], name: 'another.png'));
+        final keys = repository.keys;
+        expect(keys, hasLength(5));
+        expect(keys[1], keys[0]);
+        expect(keys.skip(1).toSet(), hasLength(4));
+      },
+    );
   }
-
-  test('document upload retries reuse the key for the same file', () async {
-    final repository = _ScriptedAdsRepository(uploadScript());
-    final container = containerWith(repository);
-    final subscription = container.listen(
-      advertiserCommandsProvider,
-      (_, _) {},
-    );
-    addTearDown(subscription.close);
-    final commands = subscription.read();
-
-    Future<AdAssetResp> upload(XFile file) =>
-        commands.uploadDocument(file, isCurrent: () => true);
-
-    await expectLater(upload(picked([1, 2, 3])), throwsA(isA<ApiException>()));
-    await upload(picked([1, 2, 3]));
-    await upload(picked([1, 2, 3]));
-    await upload(picked([1, 2, 4]));
-    await upload(picked([1, 2, 4], name: 'other.pdf'));
-
-    expectUploadKeys(repository.keys);
-  });
-
-  test('creative upload retries reuse the key for the same file', () async {
-    final repository = _ScriptedAdsRepository(uploadScript());
-    final container = containerWith(repository);
-    final subscription = container.listen(
-      adEditorCommandsProvider(null),
-      (_, _) {},
-    );
-    addTearDown(subscription.close);
-    final commands = subscription.read();
-
-    Future<AdAssetResp> upload(XFile file) =>
-        commands.uploadCreative(file, isCurrent: () => true);
-
-    await expectLater(upload(picked([5, 6])), throwsA(isA<ApiException>()));
-    await upload(picked([5, 6]));
-    await upload(picked([5, 6]));
-    await upload(picked([5, 7]));
-    await upload(picked([5, 7], name: 'other.png'));
-
-    expectUploadKeys(repository.keys);
-  });
 
   test('appeal reuses the key only across network failures', () async {
     final repository = _ScriptedAdsRepository([

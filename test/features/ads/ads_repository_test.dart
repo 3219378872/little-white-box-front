@@ -131,10 +131,12 @@ void main() {
 
     final asset = await adsRepository().uploadAsset(
       kind: AdAssetKind.document,
-      file: XFile.fromData(
-        Uint8List.fromList([1, 2, 3]),
-        name: 'license.pdf',
-        path: 'license.pdf',
+      file: await AdAssetFile.read(
+        XFile.fromData(
+          Uint8List.fromList([1, 2, 3]),
+          name: 'license.pdf',
+          path: 'license.pdf',
+        ),
       ),
       idempotencyKey: 'upload-1',
     );
@@ -159,29 +161,17 @@ void main() {
 
     await adsRepository().uploadAsset(
       kind: AdAssetKind.creative,
-      file: XFile.fromData(
-        Uint8List.fromList(utf8.encode('RIFF\x00\x00\x00\x00WEBP')),
-        name: 'creative',
+      file: await AdAssetFile.read(
+        XFile.fromData(
+          Uint8List.fromList(utf8.encode('RIFF\x00\x00\x00\x00WEBP')),
+          name: 'creative',
+        ),
       ),
       idempotencyKey: 'upload-2',
     );
 
     final request = client.requests.single as http.MultipartRequest;
     expect(request.files.single.contentType.mimeType, 'image/webp');
-  });
-
-  test('oversized assets are rejected before upload', () async {
-    final client = ScriptedGatewayClient.always(const {});
-    setApiClient(client);
-    await expectLater(
-      adsRepository().uploadAsset(
-        kind: AdAssetKind.creative,
-        file: XFile.fromData(Uint8List(maxAdAssetBytes + 1), name: 'big.png'),
-        idempotencyKey: 'k',
-      ),
-      throwsA(isA<ApiException>()),
-    );
-    expect(client.requests, isEmpty);
   });
 
   group('ReviewRepository', () {

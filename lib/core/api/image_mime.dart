@@ -1,6 +1,3 @@
-/// 识别图片 MIME 至少需要的文件头字节数（WebP 的 `RIFF....WEBP`）。
-const imageMimeSniffLength = 12;
-
 /// 按扩展名、再按文件头魔数识别后端白名单内的图片 MIME（jpeg/png/webp）。
 ///
 /// 无法识别时返回 null，供发帖等需要在上传前拒绝不支持格式的场景判断。

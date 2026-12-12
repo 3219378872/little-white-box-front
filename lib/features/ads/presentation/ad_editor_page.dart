@@ -14,6 +14,7 @@ import '../../../core/widgets/loading_view.dart';
 import '../../../sdk/data/gateway.dart';
 import '../application/ad_commands.dart';
 import '../application/ads_providers.dart';
+import 'ad_asset_form_state.dart';
 import 'ad_labels.dart';
 import '../../../core/router/app_routes.dart';
 
@@ -78,7 +79,7 @@ class _AdEditorForm extends ConsumerStatefulWidget {
   ConsumerState<_AdEditorForm> createState() => _AdEditorFormState();
 }
 
-class _AdEditorFormState extends ConsumerState<_AdEditorForm> {
+class _AdEditorFormState extends AdAssetFormState<_AdEditorForm> {
   late final TextEditingController _title;
   late final TextEditingController _body;
   late final TextEditingController _cta;
@@ -87,9 +88,6 @@ class _AdEditorFormState extends ConsumerState<_AdEditorForm> {
   late String _industry;
   late List<Object> _mediaIds;
   bool _busy = false;
-  bool _uploading = false;
-  // 每次选择图片或页面释放时递增，使进行中的上传结果作废。
-  int _uploadGeneration = 0;
 
   AdItem? get _existing => widget.existing;
 
@@ -114,7 +112,6 @@ class _AdEditorFormState extends ConsumerState<_AdEditorForm> {
 
   @override
   void dispose() {
-    _uploadGeneration++;
     _title.dispose();
     _body.dispose();
     _cta.dispose();
@@ -128,29 +125,13 @@ class _AdEditorFormState extends ConsumerState<_AdEditorForm> {
   String? get _existingId =>
       _existing == null ? null : jsonInt64Id(_existing!.adId);
 
-  // 选择并上传一张创意图；离开页面或再次选择后，旧上传结果不再写回表单。
   Future<void> _addCreative() async {
     if (_mediaIds.length >= maxAdCreatives) return;
-    final file = await _commands.pickCreative();
-    if (file == null || !mounted) return;
-    final generation = ++_uploadGeneration;
-    setState(() => _uploading = true);
-    try {
-      final asset = await _commands.uploadCreative(
-        file,
-        isCurrent: () => mounted && generation == _uploadGeneration,
-      );
-      if (!mounted || generation != _uploadGeneration) return;
-      setState(() => _mediaIds = [..._mediaIds, asset.assetId]);
-    } catch (error) {
-      if (mounted) {
-        showAppError(context, '图片上传失败：${friendlyErrorMessage(error)}');
-      }
-    } finally {
-      if (mounted && generation == _uploadGeneration) {
-        setState(() => _uploading = false);
-      }
-    }
+    await pickAndUpload(
+      _commands.creative,
+      label: '图片',
+      onUploaded: (asset, _) => _mediaIds = [..._mediaIds, asset.assetId],
+    );
   }
 
   // 校验、幂等键与详情刷新由 AdEditorCommands 负责；页面只管忙碌态、提示与导航。
@@ -274,8 +255,8 @@ class _AdEditorFormState extends ConsumerState<_AdEditorForm> {
                   variant: FButtonVariant.outline,
                   mainAxisSize: MainAxisSize.min,
                   prefix: const Icon(FLucideIcons.imagePlus),
-                  onPress: _uploading ? null : _addCreative,
-                  child: Text(_uploading ? '上传中…' : '添加图片'),
+                  onPress: uploading ? null : _addCreative,
+                  child: Text(uploading ? '上传中…' : '添加图片'),
                 ),
             ],
           ),
@@ -332,7 +313,7 @@ class _AdEditorFormState extends ConsumerState<_AdEditorForm> {
         // 图片上传未完成时不能提交，避免遗漏刚选择的图片。
         FButton(
           key: const Key('ad-submit'),
-          onPress: _busy || _uploading ? null : _submit,
+          onPress: _busy || uploading ? null : _submit,
           child: Text(_busy ? '提交中…' : '提交审核'),
         ),
         const SizedBox(height: AppTheme.space6),

@@ -101,9 +101,11 @@ void main() {
     Future<void> uploadPostImage() =>
         PostRepository().uploadImageMultipart(bytes: [0], filename: 'a.png');
 
-    Future<void> uploadAdAsset() => ads().uploadAsset(
+    Future<void> uploadAdAsset() async => ads().uploadAsset(
       kind: AdAssetKind.creative,
-      file: XFile.fromData(Uint8List.fromList([1, 2, 3]), name: 'a.png'),
+      file: await AdAssetFile.read(
+        XFile.fromData(Uint8List.fromList([1, 2, 3]), name: 'a.png'),
+      ),
       idempotencyKey: 'k',
     );
 

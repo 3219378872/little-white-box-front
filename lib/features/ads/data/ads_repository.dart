@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:file_selector/file_selector.dart';
@@ -26,6 +25,29 @@ enum AdAssetKind {
 
 /// 与 ad-rpc 私有存储上限一致（2 MiB）。
 const maxAdAssetBytes = 2 * 1024 * 1024;
+
+/// 上传、类型识别和重试指纹使用同一份内容。只允许读取小于等于 2 MiB 的素材。
+class AdAssetFile {
+  final String name;
+  final Uint8List bytes;
+  final String contentType;
+
+  AdAssetFile._(this.name, this.bytes, this.contentType);
+
+  static Future<AdAssetFile> read(XFile file) async {
+    final length = await file.length();
+    if (length <= 0 || length > maxAdAssetBytes) {
+      throw const ApiException('文件须为 1 字节至 2 MiB');
+    }
+    final bytes = (await file.readAsBytes()).asUnmodifiableView();
+    if (bytes.length != length) throw const ApiException('文件大小已变化，请重新选择');
+    return AdAssetFile._(
+      file.name,
+      bytes,
+      adAssetMimeType(file.name, file.mimeType, bytes),
+    );
+  }
+}
 
 /// 广告主控制台与推荐流隐藏、举报所用的 Gateway 接口（FX-101、FX-110）。
 class AdsRepository {
@@ -118,27 +140,18 @@ class AdsRepository {
   /// 对应 POST /api/v2/ads/assets/{kind}；响应缺少正数素材 ID 时视为格式错误。
   Future<AdAssetResp> uploadAsset({
     required AdAssetKind kind,
-    required XFile file,
+    required AdAssetFile file,
     required String idempotencyKey,
     bool Function()? isCurrent,
   }) async {
-    // 本地先拦截空文件与超限文件，不发起注定被拒的上传。
-    final length = await file.length();
-    if (length <= 0 || length > maxAdAssetBytes) {
-      throw const ApiException('文件须为 1 字节至 2 MiB');
-    }
-    // 读取文件头，供无扩展名且选择器未声明类型时识别格式。
-    // openRead 的 end 不能超过文件长度，小文件只读到末尾。
-    final head = await _readHead(file, min(length, imageMimeSniffLength));
     return apiPostMultipart<AdAssetResp>(
       path: gw.uploadAdAssetPath(kind.path),
       fieldName: 'file',
       filename: file.name,
-      openRead: file.openRead,
-      length: length,
+      bytes: file.bytes,
       fields: {'idempotencyKey': idempotencyKey},
       isCurrent: isCurrent,
-      contentType: adAssetMimeType(file.name, file.mimeType, head),
+      contentType: file.contentType,
       // 后续创建广告与提交资质只引用素材 ID，缺失即无法继续。
       decodeData: (data) {
         final asset = AdAssetResp.fromJson(data);
@@ -155,15 +168,6 @@ class AdsRepository {
   Future<Uint8List> readAsset(Object assetId) async {
     final resp = await gw.getAdAsset(assetId);
     return base64Decode(resp.contentBase64);
-  }
-
-  // 只读取前 [length] 字节，避免为识别类型把整份素材读入内存。
-  static Future<List<int>> _readHead(XFile file, int length) async {
-    final head = <int>[];
-    await for (final chunk in file.openRead(0, length)) {
-      head.addAll(chunk);
-    }
-    return head;
   }
 
   // 写主体接口必须带回主体；缺失视为服务端异常，而不是“尚未申请”。

@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
@@ -20,6 +19,7 @@ import 'package:xiaobaihe_app/sdk/data/tokens.dart';
 import 'package:xiaobaihe_app/sdk/vars/kv.dart';
 
 import '../../helpers/forui_test_builder.dart';
+import '../../helpers/memory_xfile.dart';
 
 void main() {
   setUp(() {
@@ -348,9 +348,9 @@ class _FakePicker extends AdAssetPicker {
   const _FakePicker();
 
   @override
-  Future<XFile?> pick(AdAssetKind kind) async => XFile.fromData(
-    Uint8List.fromList([1, 2, 3]),
-    name: kind == AdAssetKind.document ? 'license.pdf' : 'a.png',
-    path: kind == AdAssetKind.document ? 'license.pdf' : 'a.png',
-  );
+  Future<XFile?> pick(AdAssetKind kind) async => MemoryXFile(const [
+    1,
+    2,
+    3,
+  ], name: kind == AdAssetKind.document ? 'license.pdf' : 'a.png');
 }

@@ -55,13 +55,32 @@ class _IdempotentWrite {
   }
 }
 
-// 以文件名、大小与内容摘要识别同一份素材：Web 每次选择都会得到新的 blob 路径，
-// 重新选中同一文件重试时只能按内容判断。
-Future<String> _assetFingerprint(XFile file) async {
-  final length = await file.length();
-  // 空文件与超限文件由上传层本地拒绝、不会发出请求，无需读取内容。
-  if (length <= 0 || length > maxAdAssetBytes) return '${file.name}|$length';
-  return '${file.name}|$length|${_fnv1a32(await file.readAsBytes())}';
+/// 每个表单独立维护重试键；同一文件重选后即使 blob 路径变化也能复用。
+class AdAssetUpload {
+  final Ref _ref;
+  final AdAssetKind _kind;
+  final _write = _IdempotentWrite();
+
+  AdAssetUpload._(this._ref, this._kind);
+
+  Future<XFile?> pick() => _ref.read(adAssetPickerProvider).pick(_kind);
+
+  Future<AdAssetResp> upload(
+    XFile file, {
+    required bool Function() isCurrent,
+  }) async {
+    final repository = _ref.read(adsRepositoryProvider);
+    final asset = await AdAssetFile.read(file);
+    return _write.run(
+      '${asset.name}|${asset.bytes.length}|${_fnv1a32(asset.bytes)}',
+      (key) => repository.uploadAsset(
+        kind: _kind,
+        file: asset,
+        idempotencyKey: key,
+        isCurrent: () => _ref.mounted && isCurrent(),
+      ),
+    );
+  }
 }
 
 // 32 位 FNV-1a 摘要；乘法拆成移位与小乘数，保证 Web 端双精度运算结果与 VM 一致。
@@ -139,7 +158,7 @@ class AdvertiserCommands {
   final Ref _ref;
   final _apply = _IdempotentWrite();
   final _qualification = _IdempotentWrite();
-  final _document = _IdempotentWrite();
+  late final document = AdAssetUpload._(_ref, AdAssetKind.document);
 
   AdvertiserCommands(this._ref);
 
@@ -174,27 +193,6 @@ class AdvertiserCommands {
       ),
     );
     _refreshAdvertiser();
-  }
-
-  /// 选择资质证件文件；用户取消时返回 null。
-  Future<XFile?> pickDocument() {
-    return _ref.read(adAssetPickerProvider).pick(AdAssetKind.document);
-  }
-
-  /// 上传资质证件；同一文件的失败重试复用幂等键，[isCurrent] 为 false 时上传层丢弃迟到结果。
-  Future<AdAssetResp> uploadDocument(
-    XFile file, {
-    required bool Function() isCurrent,
-  }) async {
-    return _document.run(
-      await _assetFingerprint(file),
-      (key) => _repository.uploadAsset(
-        kind: AdAssetKind.document,
-        file: file,
-        idempotencyKey: key,
-        isCurrent: isCurrent,
-      ),
-    );
   }
 
   /// 提交一份目标市场的行业资质；资质与主体一起作为一个对象审核。
@@ -244,32 +242,11 @@ class AdvertiserCommands {
 class AdEditorCommands {
   final Ref _ref;
   final _save = _IdempotentWrite();
-  final _creative = _IdempotentWrite();
+  late final creative = AdAssetUpload._(_ref, AdAssetKind.creative);
 
   AdEditorCommands(this._ref);
 
   AdsRepository get _repository => _ref.read(adsRepositoryProvider);
-
-  /// 选择一张创意图；用户取消时返回 null。
-  Future<XFile?> pickCreative() {
-    return _ref.read(adAssetPickerProvider).pick(AdAssetKind.creative);
-  }
-
-  /// 上传创意图；同一文件的失败重试复用幂等键，[isCurrent] 为 false 时上传层丢弃迟到结果。
-  Future<AdAssetResp> uploadCreative(
-    XFile file, {
-    required bool Function() isCurrent,
-  }) async {
-    return _creative.run(
-      await _assetFingerprint(file),
-      (key) => _repository.uploadAsset(
-        kind: AdAssetKind.creative,
-        file: file,
-        idempotencyKey: key,
-        isCurrent: isCurrent,
-      ),
-    );
-  }
 
   /// 创建新广告或基于 [existing] 的版本提交修改；成功后刷新该广告详情并返回服务端结果。
   Future<AdItem> save(AdDraft draft, {AdItem? existing}) async {

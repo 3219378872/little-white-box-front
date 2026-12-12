@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:http/http.dart' as http;
-import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:xiaobaihe_app/core/state/app_provider_scope.dart';
 import 'package:xiaobaihe_app/features/post/presentation/post_editor_page.dart';
@@ -13,6 +12,7 @@ import 'package:xiaobaihe_app/features/post/presentation/widgets/image_picker_gr
 import 'package:xiaobaihe_app/sdk/api/api.dart';
 
 import '../../../helpers/forui_test_builder.dart';
+import '../../../helpers/memory_xfile.dart';
 import '../../../helpers/gateway_fake.dart';
 
 Map<String, dynamic> _post(int id) => {
@@ -77,7 +77,7 @@ void main() {
         find.byType(ImagePickerGrid),
       );
       picker.onAdd(
-        XFile.fromData(
+        MemoryXFile(
           base64Decode(
             'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhf'
             'DwAChwGA60e6kgAAAABJRU5ErkJggg==',

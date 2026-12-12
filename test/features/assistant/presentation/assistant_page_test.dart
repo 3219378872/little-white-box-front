@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -20,6 +19,7 @@ import 'package:xiaobaihe_app/features/auth/application/auth_notifier.dart';
 import 'package:xiaobaihe_app/features/post/data/post_repository.dart';
 
 import '../../../helpers/forui_test_builder.dart';
+import '../../../helpers/memory_xfile.dart';
 import '../helpers/fake_assistant_source.dart';
 
 final _testAssistantIdentityProvider = StateProvider<String>(
@@ -373,10 +373,12 @@ void main() {
           assistantRepositoryProvider.overrideWithValue(source),
           assistantImagePickerProvider.overrideWithValue(
             _ImmediateImagePicker(
-              XFile.fromData(
-                Uint8List.fromList(const [0x89, 0x50, 0x4e, 0x47]),
-                name: 'account-a.png',
-              ),
+              MemoryXFile(const [
+                0x89,
+                0x50,
+                0x4e,
+                0x47,
+              ], name: 'account-a.png'),
             ),
           ),
           assistantAttachmentRepositoryProvider.overrideWithValue(
