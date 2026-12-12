@@ -257,7 +257,7 @@ class _MemoryPageState extends ConsumerState<MemoryPage> {
     try {
       await write(ref.read(memoryListProvider.notifier));
     } catch (error) {
-      if (_ownsIdentity(identity)) {
+      if (mounted && _ownsIdentity(identity)) {
         showAppError(context, friendlyErrorMessage(error));
       }
     }

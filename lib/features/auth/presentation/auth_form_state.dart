@@ -48,8 +48,9 @@ abstract class AuthFormState<T extends ConsumerStatefulWidget>
       );
       if (started && mounted && isCurrent()) context.go(AppRoutes.feed);
     } catch (error) {
-      if (mounted && active())
+      if (mounted && attempt == _attempt) {
         showAppError(context, friendlyErrorMessage(error));
+      }
     } finally {
       if (active()) setState(() => _submitting = false);
     }
