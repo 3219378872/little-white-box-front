@@ -95,22 +95,7 @@ Future<T> apiPostMultipart<T>({
       final decoded = tryDecodeApiJson(respBody);
 
       if (rp.statusCode < 200 || rp.statusCode >= 300) {
-        // 依次兼容网关与中间层常见的错误消息字段。
-        int? code;
-        String msg = 'http ${rp.statusCode}';
-        if (decoded is Map<String, dynamic>) {
-          code = decoded['code'] as int?;
-          final errMsg =
-              decoded['message'] ??
-              decoded['msg'] ??
-              decoded['desc'] ??
-              decoded['error'];
-          if (errMsg != null) msg = errMsg.toString();
-        }
-
-        final ex = ApiException.http(msg, code: code);
-        if (session != null &&
-            (ex.isAuthError || (code == null && rp.statusCode == 401))) {
+        if (session != null && sdk_api.isAuthFailure(rp.statusCode, decoded)) {
           if (await sdk_api.retryAfterAuthFailure(
             session,
             canRetry: attempt == 1,
@@ -118,7 +103,7 @@ Future<T> apiPostMultipart<T>({
             continue;
           }
         }
-        throw ex;
+        throw sdk_api.apiResponseError(decoded, 'http ${rp.statusCode}');
       }
       // 成功响应也要复核会话与调用方是否仍有效，过期结果按失败处理不交付。
       final latest = await getTokenSessionContext();

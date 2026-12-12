@@ -21,6 +21,43 @@ void main() {
   tearDown(() => setApiClient(http.Client()));
 
   for (final transport in ['SDK', 'multipart', 'SSE']) {
+    Future<void> send() => switch (transport) {
+      'SDK' => const V2ApiClient().post('/slow', {}).then((_) {}),
+      'multipart' => apiPostMultipart<void>(
+        path: '/api/v1/media/image',
+        fieldName: 'file',
+        filename: 'a.png',
+        bytes: [1],
+        decodeData: (_) {},
+      ),
+      _ => AssistantRepository().runEvents(runId: 123).drain<void>(),
+    };
+
+    test(
+      '$transport keeps the session when 401 carries a business rejection',
+      () async {
+        await setTokens(
+          buildStoredTokens(accessToken: 'a1', refreshToken: 'r1'),
+        );
+        var requests = 0;
+        setApiClient(
+          _ScriptedClient((request) async {
+            requests++;
+            if (request.url.path == '/api/v1/auth/refresh') {
+              return _response('{"code":1005}', 401);
+            }
+            return _response('{"code":1007,"message":"无操作权限"}', 401);
+          }),
+        );
+        await expectLater(
+          send(),
+          throwsA(isA<ApiException>().having((e) => e.code, 'code', 1007)),
+        );
+        expect(requests, 1);
+        expect((await getTokens())?.accessToken, 'a1');
+      },
+    );
+
     for (final rejectedAgain in [false, true]) {
       test('$transport late 401 reuses rotated credentials for one retry '
           '(rejected again: $rejectedAgain)', () async {
@@ -53,19 +90,8 @@ void main() {
             );
           }),
         );
-        final Future<void> request = switch (transport) {
-          'SDK' => const V2ApiClient().post('/slow', {}).then((_) {}),
-          'multipart' => apiPostMultipart<void>(
-            path: '/api/v1/media/image',
-            fieldName: 'file',
-            filename: 'a.png',
-            bytes: [1],
-            decodeData: (_) {},
-          ),
-          _ => AssistantRepository().runEvents(runId: 123).drain<void>(),
-        };
         final expectation = expectLater(
-          request,
+          send(),
           rejectedAgain ? throwsA(isA<ApiException>()) : completes,
         );
         await started.future;

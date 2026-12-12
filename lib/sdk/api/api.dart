@@ -38,8 +38,7 @@ Map<String, dynamic> apiResponseData(dynamic decoded) {
   }
   int? code;
   if (decoded.containsKey('code')) {
-    final raw = decoded['code'];
-    code = raw is int ? raw : int.tryParse('$raw');
+    code = _responseCode(decoded);
     if (code == null) throw const ApiException('响应业务码无效');
     if (code != 0) {
       throw ApiException(
@@ -97,7 +96,7 @@ Future<SessionRefreshResult> _doRefreshTokens(
     final body = utf8.decode(rp.bodyBytes);
     final decoded = tryDecodeApiJson(body);
     if (rp.statusCode < 200 || rp.statusCode >= 300) {
-      if (_isAuthFailure(rp.statusCode, decoded)) {
+      if (isAuthFailure(rp.statusCode, decoded)) {
         final removed = await removeTokensIfRefreshCredentialMatches(expected);
         if (removed) await onSessionInvalid?.call(expected);
         return removed
@@ -136,17 +135,37 @@ Future<bool> invalidateSessionIfCredentialsMatch(
   return removed;
 }
 
-bool _isAuthFailure(int statusCode, dynamic decoded) {
-  if (decoded is Map<String, dynamic>) {
-    final code = decoded['code'];
-    final parsed = code is int ? code : int.tryParse('$code');
-    // 带业务码的错误（如密码错误 1003）不触发刷新，只认认证类码。
-    return parsed == null ? statusCode == 401 : ErrorCodes.isAuthError(parsed);
-  }
-  return statusCode == 401;
+int? _responseCode(Object? decoded) {
+  if (decoded is! Map<String, dynamic>) return null;
+  final raw = decoded['code'];
+  return raw is int ? raw : int.tryParse('$raw');
 }
 
-/// Each transport decides which responses signal authentication failure.
+/// 有业务码时只认认证类错误，避免把权限不足、密码错误等 401 误判为会话失效。
+bool isAuthFailure(int statusCode, Object? decoded) {
+  final code = _responseCode(decoded);
+  return code == null ? statusCode == 401 : ErrorCodes.isAuthError(code);
+}
+
+/// 解读网关错误。各传输提供自己的缺省提示，纯文本错误只保留前 200 个字符。
+ApiException apiResponseError(Object? decoded, String fallback) {
+  if (decoded is Map<String, dynamic>) {
+    final message =
+        decoded['message'] ??
+        decoded['msg'] ??
+        decoded['desc'] ??
+        decoded['error'];
+    if (message != null && message.toString().trim().isNotEmpty) {
+      return ApiException.http(
+        message.toString(),
+        code: _responseCode(decoded),
+      );
+    }
+  }
+  final text = fallback.trim();
+  return ApiException.http(text.length > 200 ? text.substring(0, 200) : text);
+}
+
 /// Only the first attempt may retry, and only for the original credentials.
 Future<bool> retryAfterAuthFailure(
   SessionTokenSnapshot session, {
@@ -209,7 +228,7 @@ Future<T> apiRequest<T>(
       final body = utf8.decode(response.bodyBytes);
       final decoded = tryDecodeApiJson(body);
       final status = response.statusCode;
-      if (session != null && _isAuthFailure(status, decoded)) {
+      if (session != null && isAuthFailure(status, decoded)) {
         if (await retryAfterAuthFailure(
           session,
           canRetry: attempt == 1 && path != _refreshPath,
@@ -218,8 +237,10 @@ Future<T> apiRequest<T>(
         }
       }
       if (status < 200 || status >= 300) {
-        final (code, message) = _extractError(decoded, body, status);
-        throw ApiException.http(message, code: code);
+        throw apiResponseError(
+          decoded,
+          body.trim().isEmpty ? 'http $status' : body,
+        );
       }
       return decode(apiResponseData(decoded));
     }
@@ -236,23 +257,4 @@ String bearerAuthorization(String token) {
   return trimmed.toLowerCase().startsWith('bearer ')
       ? trimmed
       : 'Bearer $trimmed';
-}
-
-(int?, String) _extractError(dynamic decoded, String body, int statusCode) {
-  if (decoded is Map<String, dynamic>) {
-    final code = decoded['code'];
-    final errMsg =
-        decoded['message'] ??
-        decoded['msg'] ??
-        decoded['desc'] ??
-        decoded['error'];
-    if (errMsg != null && errMsg.toString().trim().isNotEmpty) {
-      return (code is int ? code : null, errMsg.toString());
-    }
-  }
-  final trimmed = body.trim();
-  if (trimmed.isNotEmpty) {
-    return (null, trimmed.length > 200 ? trimmed.substring(0, 200) : trimmed);
-  }
-  return (null, 'http $statusCode');
 }

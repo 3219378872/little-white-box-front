@@ -83,9 +83,9 @@ class AssistantEventStreamClient {
 
       // 鉴权失败只在首轮尝试刷新一次；刷新成功后用新 token 重发。
       final body = await response.stream.bytesToString();
-      final exception = _httpError(response.statusCode, body);
+      final decoded = tryDecodeApiJson(body);
       if (session != null &&
-          (exception.isAuthError || response.statusCode == 401)) {
+          sdk_api.isAuthFailure(response.statusCode, decoded)) {
         if (await sdk_api.retryAfterAuthFailure(
           session,
           canRetry: attempt == 1,
@@ -97,6 +97,13 @@ class AssistantEventStreamClient {
       if (response.statusCode >= 500 || response.statusCode == 429) {
         throw const AssistantStreamException('Assistant 服务暂时不可用');
       }
+      final fallback = switch (decoded) {
+        Map() => 'Assistant 请求失败',
+        _ when body.trim().isEmpty =>
+          'Assistant 请求失败 (HTTP ${response.statusCode})',
+        _ => body,
+      };
+      final exception = sdk_api.apiResponseError(decoded, fallback);
       throw AssistantStreamException(
         exception.message,
         code: exception.code,
@@ -250,35 +257,6 @@ class AssistantEventStreamClient {
     if (id.isNotEmpty) json['seq'] ??= int.tryParse(id) ?? 0;
     final event = AssistantRunEvent.fromJson(json);
     return event.type == AssistantEventType.unknown ? null : event;
-  }
-
-  // 把握手失败的响应体转成 ApiException：无业务码的英文文本（代理错误页等）由
-  // ApiException.http 换成中文，原文截断后只留在 detail。
-  static ApiException _httpError(int statusCode, String body) {
-    try {
-      final decoded = decodeApiJson(body);
-      if (decoded is Map) {
-        final codeValue = decoded['code'];
-        final message =
-            decoded['message'] ??
-            decoded['msg'] ??
-            decoded['error'] ??
-            'Assistant 请求失败';
-        return ApiException.http(
-          message.toString(),
-          code: codeValue is int ? codeValue : null,
-        );
-      }
-    } catch (_) {
-      // 解析失败时落到下方的有界纯文本错误。
-    }
-    final normalized = body.trim();
-    if (normalized.isEmpty) {
-      return ApiException('Assistant 请求失败 (HTTP $statusCode)');
-    }
-    return ApiException.http(
-      normalized.substring(0, normalized.length.clamp(0, 200)),
-    );
   }
 
   // 续传游标可能是 int 或字符串编码的 int64，统一解析为 int。
