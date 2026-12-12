@@ -7,13 +7,14 @@ owner: agent
 code_paths:
 - lib/features/assistant
 - test/features/assistant
-updated_at: 2026-10-06
+updated_at: '2026-12-12'
 ---
 
 # Assistant 虚拟线程与研究交互实现映射
 
 REST/SSE 模型、repository、线程与 Memory 状态机、展示组件和对应测试均位于
-`lib/features/assistant` 与 `test/features/assistant`。旧 EVD 说明实现演进，但只有仍为 `active` 的记录
+`lib/features/assistant` 与 `test/features/assistant`。`assistant_event_stream.dart` 按连接分帧并传递取消，
+终止时释放订阅，续传与去重由应用层处理。旧 EVD 说明实现演进，但只有仍为 `active` 的记录
 表示当前未关闭边界；历史 passed 记录不能支撑本表的当前对齐结论。
 
 | requirement | design | state | evidence or gap |
@@ -27,7 +28,7 @@ REST/SSE 模型、repository、线程与 Memory 状态机、展示组件和对�
 | FX-056 | DES-assistant-client | unknown | gap: real tool progress and high-risk confirmation loop are not currently verified |
 | FX-057 | DES-assistant-client | unknown | gap: real confirm rejection, expiry, conflict, and failure loop are not currently verified |
 | FX-058 | DES-assistant-client | unknown | gap: redirect, steer, queue limit, and Stop are not verified under real concurrent runs |
-| FX-059 | DES-assistant-client | unknown | gap: Flutter browser SSE disconnect and unknown-event recovery are not currently verified |
+| FX-059 | DES-assistant-client | aligned | EVD-gateway-client-2026-12-12 |
 | FX-080 | DES-assistant-client | unknown | gap: consent-version upgrade is not currently verified against a real gateway |
 | FX-081 | DES-assistant-client | unknown | gap: current real Memory CRUD, capacity, failure, and undo coverage is partial |
 | FX-084 | DES-assistant-client | unknown | gap: source mutation and invalidation payload presentation lacks current end-to-end evidence |

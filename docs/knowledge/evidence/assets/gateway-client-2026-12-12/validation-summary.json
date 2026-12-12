@@ -1,0 +1,43 @@
+{
+  "observed_commit": "04f2ad1ff0b6aea712171dbcd27e11410e2781a6",
+  "sha256": {
+    "app/gateway/openapi.yaml": "a709014613dd4065605e898cea293614f1175bc08ca6cde37e9314047abab02b",
+    "lib/sdk/api/gateway.dart": "7db1909f58daacebf6daeec0655c87a9ac97f2daa2608d1f85450a4ea4e3eeb0",
+    "lib/sdk/data/gateway.dart": "7cefb593bc008fea7ece97c4e46ae03309aea7e1ae819806fe10955c673f4057"
+  },
+  "tests": {
+    "flutter_vm": 890,
+    "flutter_chrome": 881,
+    "tools": 46
+  },
+  "line_coverage": {
+    "hit": 11071,
+    "total": 12520
+  },
+  "assistant_mock_web": [
+    {
+      "viewport": "desktop-light",
+      "sourceCards": 2,
+      "question": "answered",
+      "sourceNavigation": "passed",
+      "historyReturn": "passed",
+      "pageErrors": []
+    },
+    {
+      "viewport": "mobile-light",
+      "sourceCards": 2,
+      "question": "answered",
+      "sourceNavigation": "passed",
+      "historyReturn": "passed",
+      "pageErrors": []
+    },
+    {
+      "viewport": "mobile-dark",
+      "sourceCards": 2,
+      "question": "answered",
+      "sourceNavigation": "passed",
+      "historyReturn": "passed",
+      "pageErrors": []
+    }
+  ]
+}

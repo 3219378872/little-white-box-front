@@ -22,14 +22,15 @@ code_paths:
 - tools/test_knowledge_base.py
 - tools/requirements-knowledge.txt
 - Makefile
-updated_at: '2026-09-27'
+updated_at: '2026-12-12'
 ---
 
 # 客户端平台实现映射
 
 应用壳、路由、身份与通用 transport 位于 `lib/app.dart` 和 `lib/core`；Mock 通过 HTTP client 注入复用
 feature 路径。生成 SDK 的来源与应用副本由 `tools/sync_gateway_sdk.py` 同步，业务修补留在 core 或
-repository。Riverpod 3 的 `StateNotifier` 经 `package:flutter_riverpod/legacy.dart` 接入；
+repository。普通 JSON 方法以位置参数接收路径字段，以具名参数接收查询字段，按请求体模型编码并直接返回类型化的 Future。
+JSON、上传和 SSE 在识别鉴权失败后共用凭据快照校验，每次请求最多重试一次。Riverpod 3 的 `StateNotifier` 经 `package:flutter_riverpod/legacy.dart` 接入；
 `AppProviderScope` 关闭默认失败重试，避免 `FutureProvider` 掩盖 `FQ-006` 失败态。本页不保存观察提交；
 版本和命令只进入证据页。
 
@@ -43,8 +44,8 @@ repository。Riverpod 3 的 `StateNotifier` 经 `package:flutter_riverpod/legacy
 | FX-010 | DES-client-platform | unknown | gap: OpenAPI SDK 与工具链迁移，待新提交上的对应验收证据。 |
 | FX-070 | DES-client-platform | unknown | gap: OpenAPI SDK 与工具链迁移，待新提交上的对应验收证据。 |
 | FQ-001 | DES-client-platform | unknown | gap: OpenAPI SDK 与工具链迁移，待新提交上的对应验收证据。 |
-| FQ-002 | DES-client-platform | unknown | gap: 媒体任务身份边界已变更，原 SDK 证据覆盖组输入过期；待新提交上的契约同步与跨平台精确标识验收。 |
-| FQ-003 | DES-client-platform | unknown | gap: OpenAPI SDK 与工具链迁移，待新提交上的对应验收证据。 |
+| FQ-002 | DES-client-platform | aligned | EVD-gateway-client-2026-12-12 |
+| FQ-003 | DES-client-platform | aligned | EVD-gateway-client-2026-12-12 |
 | FQ-006 | DES-client-platform | unknown | gap: OpenAPI SDK 与工具链迁移，待新提交上的对应验收证据。 |
 | FQ-007 | DES-client-platform | unknown | gap: current evidence lacks the real-interface and browser validation required by the spec |
 | FQ-008 | DES-client-platform | unknown | gap: OpenAPI SDK 与工具链迁移，待新提交上的对应验收证据。 |
