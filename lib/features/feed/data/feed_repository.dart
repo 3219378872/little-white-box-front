@@ -48,7 +48,7 @@ class FeedRepository implements FeedPageRepository {
 
     // 首屏生成新的请求 ID，续翻沿用调用方传入的同一个。
     final snapshotRequestId = requestId.isEmpty
-        ? await _identityStore.createRequestId()
+        ? _identityStore.createRequestId()
         : requestId;
     return switch (kind) {
       FeedKind.recommend => _fetchRecommend(

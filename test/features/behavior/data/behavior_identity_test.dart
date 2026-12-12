@@ -89,7 +89,9 @@ void main() {
     await _login(1);
     await restored.flush();
     expect(sent.last.headers['Authorization'], 'Bearer ${_jwt(1)}');
-    expect(jsonDecode(sent.last.body)['events'][0]['clientEventId'], 'a');
+    final restoredEvent = jsonDecode(sent.last.body)['events'].single;
+    expect(restoredEvent['clientEventId'], 'a');
+    expect(restoredEvent['requestId'], 'request-a');
     expect(restored.pendingCount, 0);
   });
 

@@ -52,42 +52,55 @@ void main() {
     expect(result.items.single.context.score, 0.8);
   });
 
-  test(
-    'reuses recommend request id and makes page positions monotonic',
-    () async {
-      final client = _StubV2ApiClient([
-        {
-          'items': [
-            {
-              ...postJson(8),
-              'postId': 8,
-              'position': 1,
-              'recallSource': 'popular',
-            },
-          ],
-          'nextCursor': '',
-          'hasMore': false,
-          'requestId': 'request-1',
-        },
-      ]);
-      final repository = FeedRepository(
-        client: client,
-        identityStore: identityStore(),
-      );
+  test('paging keeps the request id and position, refreshing starts a new snapshot', () async {
+    var sequence = 0;
+    final client = _StubV2ApiClient([
+      {'items': [], 'hasMore': true, 'nextCursor': 'opaque / +'},
+      {
+        'items': [
+          {
+            ...postJson(8),
+            'postId': 8,
+            'position': 1,
+            'recallSource': 'popular',
+          },
+        ],
+        'nextCursor': '',
+        'hasMore': false,
+      },
+      {'items': [], 'hasMore': false},
+    ]);
+    final repository = FeedRepository(
+      client: client,
+      identityStore: ClientIdentityStore(
+        generateId: (prefix) => '$prefix-${++sequence}',
+      ),
+    );
 
-      final result = await repository.fetchPage(
-        kind: FeedKind.recommend,
-        pageSize: 20,
-        requestId: 'request-1',
-        recommendCursor: 'opaque / +',
-        positionOffset: 20,
-      );
+    Future<FeedPageResult> refresh() =>
+        repository.fetchPage(kind: FeedKind.recommend, pageSize: 20);
+    final first = await refresh();
+    final next = await repository.fetchPage(
+      kind: FeedKind.recommend,
+      pageSize: 20,
+      requestId: first.requestId,
+      recommendCursor: first.recommendCursor,
+      positionOffset: 20,
+    );
 
-      expect(client.calls.single.query['requestId'], 'request-1');
-      expect(client.calls.single.query['cursor'], 'opaque / +');
-      expect(result.items.single.context.position, 21);
-    },
-  );
+    final fresh = await refresh();
+
+    expect(first.requestId, isNotEmpty);
+    expect(fresh.requestId, isNot(first.requestId));
+    expect(client.calls.map((call) => call.query['requestId']), [
+      first.requestId,
+      first.requestId,
+      fresh.requestId,
+    ]);
+    expect(client.calls[1].query['cursor'], 'opaque / +');
+    expect(next.items.single.context.position, 21);
+    expect(next.items.single.context.requestId, first.requestId);
+  });
 
   test('passes both follow cursor values and parses a flat post', () async {
     final client = _StubV2ApiClient([

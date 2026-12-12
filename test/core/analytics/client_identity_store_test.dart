@@ -25,16 +25,4 @@ void main() {
       expect(sequence, 2);
     },
   );
-
-  test('creates and persists a new recommendation request id', () async {
-    var sequence = 0;
-    final store = ClientIdentityStore(
-      generateId: (prefix) => '$prefix-${++sequence}',
-    );
-
-    expect(await store.createRequestId(), 'request-1');
-    expect(await store.loadOrCreateRequestId(), 'request-1');
-    expect(await store.createRequestId(), 'request-2');
-    expect(await store.loadOrCreateRequestId(), 'request-2');
-  });
 }

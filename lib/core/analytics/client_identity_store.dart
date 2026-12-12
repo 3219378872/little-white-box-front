@@ -5,7 +5,6 @@ import '../api/idempotency.dart';
 
 const _anonymousIdKey = 'behavior.anonymous_id.v1';
 const _sessionIdKey = 'behavior.session_id.v1';
-const _requestIdKey = 'behavior.request_id.v1';
 
 /// 未登录也稳定的客户端身份，随推荐、广告与行为上报一起发送，供服务端关联同一客户端的请求。
 class ClientIdentity {
@@ -15,7 +14,7 @@ class ClientIdentity {
   const ClientIdentity({required this.anonymousId, required this.sessionId});
 }
 
-/// 在本地偏好中持久化客户端身份与最近一次请求 ID，跨启动复用。
+/// 在本地偏好中持久化匿名 ID 与会话 ID，跨启动复用。
 class ClientIdentityStore {
   final Future<SharedPreferences> Function() _preferences;
   final String Function(String prefix) _generateId;
@@ -32,22 +31,8 @@ class ClientIdentityStore {
     return _identity ??= _loadOrCreate();
   }
 
-  /// 生成新的请求 ID 并记为最近一次；Feed 刷新时调用以开启新的推荐快照，
-  /// 翻页沿用该 ID。
-  Future<String> createRequestId() async {
-    final preferences = await _preferences();
-    final requestId = _generateId('request');
-    await preferences.setString(_requestIdKey, requestId);
-    return requestId;
-  }
-
-  /// 返回最近一次请求 ID，尚未生成过时新建。
-  Future<String> loadOrCreateRequestId() async {
-    final preferences = await _preferences();
-    final stored = preferences.getString(_requestIdKey)?.trim() ?? '';
-    if (stored.isNotEmpty) return stored;
-    return createRequestId();
-  }
+  /// 每次刷新生成新快照。翻页和行为事件从各自的快照读取请求 ID。
+  String createRequestId() => _generateId('request');
 
   /// 生成一次性的行为事件客户端 ID，重试与回执对账时据此识别同一事件。
   String createEventId() => _generateId('event');
