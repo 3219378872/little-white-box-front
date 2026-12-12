@@ -120,6 +120,39 @@ void main() {
     expect(find.bySemanticsLabel('修改'), findsNothing);
   });
 
+  testWidgets('新增和修改保留分区与版本，取消修改不写入', (tester) async {
+    final source = _grantedSource();
+    await _pumpMemory(tester, source);
+
+    Future<void> tap(Finder finder) async {
+      await tester.tap(finder);
+      await tester.pumpAndSettle();
+    }
+
+    await tap(find.bySemanticsLabel('新增记忆'));
+    await tap(find.text('USER'));
+    await tester.enterText(find.byType(EditableText), '  使用中文  ');
+    await tap(find.text('保存'));
+    expect(source.memories.single.target, 'user');
+    expect(find.text('使用中文'), findsOneWidget);
+
+    await tap(find.bySemanticsLabel('修改'));
+    await tester.enterText(find.byType(EditableText), '已取消的草稿');
+    await tap(find.text('取消'));
+    expect(source.replaceMemoryRequestIds, isEmpty);
+
+    await tap(find.bySemanticsLabel('修改'));
+    expect(
+      tester.widget<EditableText>(find.byType(EditableText)).controller.text,
+      '使用中文',
+    );
+    await tester.enterText(find.byType(EditableText), '使用简体中文');
+    await tap(find.text('保存'));
+    expect(source.memories.single.target, 'user');
+    expect(source.memories.single.version, 2);
+    expect(find.text('使用简体中文'), findsOneWidget);
+  });
+
   testWidgets('account switch dismisses add dialog without submitting draft', (
     tester,
   ) async {

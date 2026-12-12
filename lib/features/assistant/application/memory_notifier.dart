@@ -85,84 +85,53 @@ class MemoryListNotifier extends StateNotifier<MemoryListState> {
     }
   }
 
-  /// 新增记忆；失败时记录错误并继续抛出，由调用方提示。
-  Future<void> addRecord({
-    required String target,
-    required String content,
-  }) async {
-    final normalizedTarget = target.trim();
-    final normalizedContent = content.trim();
-    final fingerprint = [
-      'add',
-      normalizedTarget,
-      normalizedContent,
-    ].join('\u0000');
-    final requestId = _requestIdFor(fingerprint);
-    try {
-      final result = await _repository.addMemory(
-        target: normalizedTarget,
-        content: normalizedContent,
-        requestId: requestId,
-      );
-      _clearPendingCommand(fingerprint, requestId);
-      if (!mounted) return;
-      state = state.copyWith(lastChangeId: result.changeId);
-      await load();
-    } catch (error) {
-      if (mounted) {
-        state = state.copyWith(error: friendlyErrorMessage(error));
-      }
-      rethrow;
-    }
+  Future<void> addRecord({required String target, required String content}) {
+    final section = target.trim();
+    final text = content.trim();
+    return _write(
+      ['add', section, text],
+      (key) =>
+          _repository.addMemory(target: section, content: text, requestId: key),
+    );
   }
 
-  /// 替换记忆内容，携带读取时的版本做并发校验；失败同样继续抛出。
   Future<void> updateRecord({
     required MemoryRecord record,
     required String content,
-  }) async {
-    final normalizedContent = content.trim();
-    final fingerprint = [
-      'replace',
-      jsonInt64Id(record.id),
-      '${record.version}',
-      normalizedContent,
-    ].join('\u0000');
-    final requestId = _requestIdFor(fingerprint);
-    try {
-      final result = await _repository.replaceMemory(
+  }) {
+    final text = content.trim();
+    return _write(
+      ['replace', jsonInt64Id(record.id), '${record.version}', text],
+      (key) => _repository.replaceMemory(
         id: record.id,
-        content: normalizedContent,
         version: record.version,
-        requestId: requestId,
-      );
-      _clearPendingCommand(fingerprint, requestId);
-      if (!mounted) return;
-      state = state.copyWith(lastChangeId: result.changeId);
-      await load();
-    } catch (error) {
-      if (mounted) {
-        state = state.copyWith(error: friendlyErrorMessage(error));
-      }
-      rethrow;
-    }
+        content: text,
+        requestId: key,
+      ),
+    );
   }
 
-  /// 删除记忆，携带版本做并发校验；失败同样继续抛出。
-  Future<void> deleteRecord(MemoryRecord record) async {
-    final fingerprint = [
-      'remove',
-      jsonInt64Id(record.id),
-      '${record.version}',
-    ].join('\u0000');
-    final requestId = _requestIdFor(fingerprint);
+  Future<void> deleteRecord(MemoryRecord record) => _write(
+    ['remove', jsonInt64Id(record.id), '${record.version}'],
+    (key) => _repository.removeMemory(
+      id: record.id,
+      version: record.version,
+      requestId: key,
+    ),
+  );
+
+  // 失败后复用相同命令的幂等键，成功后相同内容视为新的写入。
+  Future<void> _write(
+    List<String> command,
+    Future<MemoryWriteResult> Function(String requestId) send,
+  ) async {
+    final fingerprint = command.join('\u0000');
+    final key = _pendingRequestIds.putIfAbsent(fingerprint, _createRequestId);
     try {
-      final result = await _repository.removeMemory(
-        id: record.id,
-        version: record.version,
-        requestId: requestId,
-      );
-      _clearPendingCommand(fingerprint, requestId);
+      final result = await send(key);
+      if (_pendingRequestIds[fingerprint] == key) {
+        _pendingRequestIds.remove(fingerprint);
+      }
       if (!mounted) return;
       state = state.copyWith(lastChangeId: result.changeId);
       await load();
@@ -188,18 +157,6 @@ class MemoryListNotifier extends StateNotifier<MemoryListState> {
         state = state.copyWith(error: friendlyErrorMessage(error));
       }
       rethrow;
-    }
-  }
-
-  // 同一写入指纹在成功前复用同一个 requestId。
-  String _requestIdFor(String fingerprint) {
-    return _pendingRequestIds.putIfAbsent(fingerprint, _createRequestId);
-  }
-
-  // 写入成功后释放指纹，之后相同内容视为新的写入。
-  void _clearPendingCommand(String fingerprint, String requestId) {
-    if (_pendingRequestIds[fingerprint] == requestId) {
-      _pendingRequestIds.remove(fingerprint);
     }
   }
 

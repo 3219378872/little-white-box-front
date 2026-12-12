@@ -7,43 +7,8 @@ Future<void> showAppAlert({
   required String title,
   required String message,
   String actionLabel = '知道了',
-}) {
-  return showFDialog<void>(
-    context: context,
-    builder: (context, style, animation) => FDialog(
-      style: style,
-      animation: animation,
-      semanticsLabel: title,
-      builder: (context, style) => Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            DefaultTextStyle.merge(
-              style: style.titleTextStyle,
-              child: Text(title),
-            ),
-            const SizedBox(height: 12),
-            DefaultTextStyle.merge(
-              style: style.bodyTextStyle,
-              child: Text(message),
-            ),
-            const SizedBox(height: 20),
-            Align(
-              alignment: AlignmentDirectional.centerEnd,
-              child: FButton(
-                size: .sm,
-                mainAxisSize: MainAxisSize.min,
-                onPress: () => Navigator.of(context).pop(),
-                child: Text(actionLabel),
-              ),
-            ),
-          ],
-        ),
-      ),
-    ),
-  );
+}) async {
+  await _showMessage(context, title, message, actionLabel);
 }
 
 /// 二次确认；返回 true 表示确认。
@@ -53,10 +18,23 @@ Future<bool> showAppConfirm({
   required String message,
   required String confirmLabel,
   String cancelLabel = '取消',
+}) => _showMessage(
+  context,
+  title,
+  message,
+  confirmLabel,
+  cancelLabel: cancelLabel,
+);
+
+// 仅主按钮返回 true。取消、点遮罩或使用返回键都视为未确认。
+Future<bool> _showMessage(
+  BuildContext context,
+  String title,
+  String message,
+  String actionLabel, {
+  String? cancelLabel,
 }) async {
-  // 只有点确认才置 true；取消、点遮罩或返回键关闭都视为未确认。
-  var confirmed = false;
-  await showFDialog<void>(
+  final confirmed = await showFDialog<bool>(
     context: context,
     builder: (context, style, animation) => FDialog(
       style: style,
@@ -81,24 +59,23 @@ Future<bool> showAppConfirm({
             Row(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
+                if (cancelLabel != null) ...[
+                  FButton(
+                    key: const Key('app-confirm-cancel'),
+                    size: .sm,
+                    variant: .outline,
+                    mainAxisSize: MainAxisSize.min,
+                    onPress: () => Navigator.of(context).pop(),
+                    child: Text(cancelLabel),
+                  ),
+                  const SizedBox(width: 8),
+                ],
                 FButton(
-                  key: const Key('app-confirm-cancel'),
-                  size: .sm,
-                  variant: .outline,
-                  mainAxisSize: MainAxisSize.min,
-                  onPress: () => Navigator.of(context).pop(),
-                  child: Text(cancelLabel),
-                ),
-                const SizedBox(width: 8),
-                FButton(
-                  key: const Key('app-confirm-ok'),
+                  key: cancelLabel == null ? null : const Key('app-confirm-ok'),
                   size: .sm,
                   mainAxisSize: MainAxisSize.min,
-                  onPress: () {
-                    confirmed = true;
-                    Navigator.of(context).pop();
-                  },
-                  child: Text(confirmLabel),
+                  onPress: () => Navigator.of(context).pop(true),
+                  child: Text(actionLabel),
                 ),
               ],
             ),
@@ -107,5 +84,5 @@ Future<bool> showAppConfirm({
       ),
     ),
   );
-  return confirmed;
+  return confirmed == true;
 }

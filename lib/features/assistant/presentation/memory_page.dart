@@ -65,13 +65,13 @@ class _MemoryPageState extends ConsumerState<MemoryPage> {
             FHeaderAction(
               icon: const Icon(FLucideIcons.plus),
               semanticsLabel: '新增记忆',
-              onPress: _add,
+              onPress: () => _edit(),
             ),
           if (consent.canUseMemory && state.lastChangeId != null)
             FHeaderAction(
               icon: const Icon(FLucideIcons.rotateCcw),
               semanticsLabel: '撤销',
-              onPress: _undo,
+              onPress: () => _mutate((notifier) => notifier.undoLastChange()),
             ),
         ],
       ),
@@ -134,7 +134,8 @@ class _MemoryPageState extends ConsumerState<MemoryPage> {
                         record: item,
                         canWrite: consent.canUseMemory,
                         onEdit: () => _edit(item),
-                        onDelete: () => _delete(item),
+                        onDelete: () =>
+                            _mutate((notifier) => notifier.deleteRecord(item)),
                       );
                     },
                   ),
@@ -155,15 +156,14 @@ class _MemoryPageState extends ConsumerState<MemoryPage> {
     );
   }
 
-  // 新增记忆弹窗：选择分区并填写内容，确认后写入。
-  Future<void> _add() async {
+  // 编辑只能改正文；新增时还可选择写入的分区。
+  Future<void> _edit([MemoryRecord? record]) async {
     final identity = ref.read(assistantUserKeyProvider);
     if (!_ownsIdentity(identity)) return;
-    var target = 'memory';
-    var content = '';
-    var confirmed = false;
+    var target = record?.target ?? 'memory';
+    var content = record?.content ?? '';
     try {
-      await showFDialog<void>(
+      final confirmed = await showFDialog<bool>(
         context: context,
         builder: (dialogContext, style, animation) {
           _bindDialog(dialogContext, identity);
@@ -175,27 +175,33 @@ class _MemoryPageState extends ConsumerState<MemoryPage> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('新增记忆', style: style.titleTextStyle),
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        FButton(
-                          variant: target == 'memory' ? .secondary : .ghost,
-                          size: .sm,
-                          onPress: () =>
-                              setDialogState(() => target = 'memory'),
-                          child: const Text('MEMORY'),
-                        ),
-                        const SizedBox(width: 8),
-                        FButton(
-                          variant: target == 'user' ? .secondary : .ghost,
-                          size: .sm,
-                          onPress: () => setDialogState(() => target = 'user'),
-                          child: const Text('USER'),
-                        ),
-                      ],
+                    Text(
+                      record == null ? '新增记忆' : '修改记忆',
+                      style: style.titleTextStyle,
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 12),
+                    if (record == null) ...[
+                      Row(
+                        children: [
+                          FButton(
+                            variant: target == 'memory' ? .secondary : .ghost,
+                            size: .sm,
+                            onPress: () =>
+                                setDialogState(() => target = 'memory'),
+                            child: const Text('MEMORY'),
+                          ),
+                          const SizedBox(width: 8),
+                          FButton(
+                            variant: target == 'user' ? .secondary : .ghost,
+                            size: .sm,
+                            onPress: () =>
+                                setDialogState(() => target = 'user'),
+                            child: const Text('USER'),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                    ],
                     FTextField.multiline(
                       control: FTextFieldControl.lifted(
                         value: TextEditingValue(
@@ -222,10 +228,7 @@ class _MemoryPageState extends ConsumerState<MemoryPage> {
                         ),
                         const SizedBox(width: 8),
                         FButton(
-                          onPress: () {
-                            confirmed = true;
-                            Navigator.of(dialogContext).pop();
-                          },
+                          onPress: () => Navigator.of(dialogContext).pop(true),
                           child: const Text('保存'),
                         ),
                       ],
@@ -237,117 +240,24 @@ class _MemoryPageState extends ConsumerState<MemoryPage> {
           );
         },
       );
-      if (!confirmed || !_ownsIdentity(identity)) return;
-      final notifier = ref.read(memoryListProvider.notifier);
-      try {
-        await notifier.addRecord(target: target, content: content.trim());
-      } catch (error) {
-        if (mounted && _ownsIdentity(identity)) {
-          showAppError(context, friendlyErrorMessage(error));
-        }
-      }
-    } finally {
-      _clearDialog(identity);
-    }
-  }
-
-  // 修改记忆弹窗，确认后按读取时的版本替换。
-  Future<void> _edit(MemoryRecord record) async {
-    final identity = ref.read(assistantUserKeyProvider);
-    if (!_ownsIdentity(identity)) return;
-    var content = record.content;
-    var confirmed = false;
-    try {
-      await showFDialog<void>(
-        context: context,
-        builder: (dialogContext, style, animation) {
-          _bindDialog(dialogContext, identity);
-          return StatefulBuilder(
-            builder: (context, setDialogState) => Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('修改记忆', style: style.titleTextStyle),
-                  const SizedBox(height: 12),
-                  FTextField.multiline(
-                    control: FTextFieldControl.lifted(
-                      value: TextEditingValue(
-                        text: content,
-                        selection: TextSelection.collapsed(
-                          offset: content.length,
-                        ),
-                      ),
-                      onChange: (value) =>
-                          setDialogState(() => content = value.text),
-                    ),
-                    label: const Text('内容'),
-                    minLines: 2,
-                    maxLines: 6,
-                  ),
-                  const SizedBox(height: 16),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      FButton(
-                        variant: .outline,
-                        onPress: () => Navigator.of(dialogContext).pop(),
-                        child: const Text('取消'),
-                      ),
-                      const SizedBox(width: 8),
-                      FButton(
-                        onPress: () {
-                          confirmed = true;
-                          Navigator.of(dialogContext).pop();
-                        },
-                        child: const Text('保存'),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
+      if (confirmed != true || !_ownsIdentity(identity)) return;
+      await _mutate(
+        (notifier) => record == null
+            ? notifier.addRecord(target: target, content: content)
+            : notifier.updateRecord(record: record, content: content),
       );
-      if (!confirmed || !_ownsIdentity(identity)) return;
-      final notifier = ref.read(memoryListProvider.notifier);
-      try {
-        await notifier.updateRecord(record: record, content: content.trim());
-      } catch (error) {
-        if (mounted && _ownsIdentity(identity)) {
-          showAppError(context, friendlyErrorMessage(error));
-        }
-      }
     } finally {
       _clearDialog(identity);
     }
   }
 
-  // 删除记忆（携带版本），之后可经撤销恢复。
-  Future<void> _delete(MemoryRecord record) async {
+  Future<void> _mutate(Future<void> Function(MemoryListNotifier) write) async {
     final identity = ref.read(assistantUserKeyProvider);
     if (!_ownsIdentity(identity)) return;
-    final notifier = ref.read(memoryListProvider.notifier);
     try {
-      await notifier.deleteRecord(record);
+      await write(ref.read(memoryListProvider.notifier));
     } catch (error) {
-      if (mounted && _ownsIdentity(identity)) {
-        showAppError(context, friendlyErrorMessage(error));
-      }
-    }
-  }
-
-  // 撤销最近一次写入。
-  Future<void> _undo() async {
-    final identity = ref.read(assistantUserKeyProvider);
-    if (!_ownsIdentity(identity)) return;
-    final notifier = ref.read(memoryListProvider.notifier);
-    try {
-      await notifier.undoLastChange();
-    } catch (error) {
-      if (mounted && _ownsIdentity(identity)) {
+      if (_ownsIdentity(identity)) {
         showAppError(context, friendlyErrorMessage(error));
       }
     }
