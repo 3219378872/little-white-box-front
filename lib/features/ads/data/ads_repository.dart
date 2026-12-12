@@ -37,79 +37,47 @@ class AdsRepository {
 
   /// 读取本人广告主主体（GET /api/v2/ads/advertiser）；尚未申请时返回 null。
   Future<AdvertiserItem?> getMyAdvertiser() async {
-    final resp = await apiCall<AdvertiserResp>(
-      (ok, fail, eventually) =>
-          gw.getMyAdvertiser(ok: ok, fail: fail, eventually: eventually),
-    );
+    final resp = await gw.getMyAdvertiser();
     return resp.found ? resp.advertiser : null;
   }
 
   /// 申请或修改广告主主体（PUT /api/v2/ads/advertiser），返回服务端最新主体。
   Future<AdvertiserItem> applyAdvertiser(ApplyAdvertiserReq req) async {
-    final resp = await apiCall<AdvertiserResp>(
-      (ok, fail, eventually) =>
-          gw.applyAdvertiser(req, ok: ok, fail: fail, eventually: eventually),
-    );
+    final resp = await gw.applyAdvertiser(req);
     return _requireAdvertiser(resp);
   }
 
   /// 为主体追加一份行业资质（POST /api/v2/ads/advertiser/qualifications），返回最新主体。
   Future<AdvertiserItem> addQualification(AddQualificationReq req) async {
-    final resp = await apiCall<AdvertiserResp>(
-      (ok, fail, eventually) => gw.addAdQualification(
-        req,
-        ok: ok,
-        fail: fail,
-        eventually: eventually,
-      ),
-    );
+    final resp = await gw.addAdQualification(req);
     return _requireAdvertiser(resp);
   }
 
   /// 政策码、可选市场与行业目录（GET /api/v2/ads/policies）。
   Future<ListAdPoliciesResp> listPolicies() {
-    return apiCall<ListAdPoliciesResp>(
-      (ok, fail, eventually) =>
-          gw.listAdPolicies(ok: ok, fail: fail, eventually: eventually),
-    );
+    return gw.listAdPolicies();
   }
 
   /// 本人广告列表（GET /api/v2/ads），按 [cursor] 游标分页。
   Future<ListAdsResp> listAds({String cursor = '', int pageSize = 20}) {
-    return apiCall<ListAdsResp>(
-      (ok, fail, eventually) => gw.listAds(
-        request: ListAdsReq(cursor: cursor, pageSize: pageSize),
-        ok: ok,
-        fail: fail,
-        eventually: eventually,
-      ),
-    );
+    return gw.listAds(cursor: cursor, pageSize: pageSize);
   }
 
   /// 单条广告详情（GET /api/v2/ads/{adId}）。
   Future<AdItem> getAd(Object adId) async {
-    final resp = await apiCall<AdResp>(
-      (ok, fail, eventually) =>
-          gw.getAd(adId, ok: ok, fail: fail, eventually: eventually),
-    );
+    final resp = await gw.getAd(adId);
     return _requireAd(resp);
   }
 
   /// 创建广告（POST /api/v2/ads），返回服务端保存的版本。
   Future<AdItem> createAd(CreateAdReq req) async {
-    final resp = await apiCall<AdResp>(
-      (ok, fail, eventually) =>
-          gw.createAd(req, ok: ok, fail: fail, eventually: eventually),
-    );
+    final resp = await gw.createAd(req);
     return _requireAd(resp);
   }
 
   /// 按 `expectedRevision` 修改广告（PUT /api/v2/ads/{adId}），返回新版本。
   Future<AdItem> updateAd(Object adId, UpdateAdReq req) async {
-    final resp = await apiCall<AdResp>(
-      (ok, fail, eventually) =>
-          gw.updateAd(adId, req, ok: ok, fail: fail, eventually: eventually),
-    );
+    final resp = await gw.updateAd(adId, req);
     return _requireAd(resp);
   }
 
@@ -117,14 +85,9 @@ class AdsRepository {
   /// 对应 POST /api/v2/ads/{adId}/hide；`ok` 为 false 时按失败抛出。
   Future<void> hideAd(Object adId) async {
     final identity = await _identityStore.loadOrCreate();
-    final resp = await apiCall<AdActionResp>(
-      (ok, fail, eventually) => gw.hideAd(
-        adId,
-        HideAdReq(adId: adId, sessionId: identity.sessionId),
-        ok: ok,
-        fail: fail,
-        eventually: eventually,
-      ),
+    final resp = await gw.hideAd(
+      adId,
+      HideAdReq(adId: adId, sessionId: identity.sessionId),
     );
     if (!resp.ok) throw const ApiException('隐藏失败');
   }
@@ -134,14 +97,9 @@ class AdsRepository {
   /// 对应 POST /api/v2/ads/{adId}/report。
   Future<bool> reportAd(Object adId, String reason) async {
     final identity = await _identityStore.loadOrCreate();
-    final resp = await apiCall<ReportAdResp>(
-      (ok, fail, eventually) => gw.reportAd(
-        adId,
-        ReportAdReq(adId: adId, sessionId: identity.sessionId, reason: reason),
-        ok: ok,
-        fail: fail,
-        eventually: eventually,
-      ),
+    final resp = await gw.reportAd(
+      adId,
+      ReportAdReq(adId: adId, sessionId: identity.sessionId, reason: reason),
     );
     return resp.counted;
   }
@@ -149,14 +107,9 @@ class AdsRepository {
   /// 对被拒或被下线的版本申诉，每个版本一次（ADS-014）。
   /// 对应 POST /api/v2/ads/{adId}/appeal；[idempotencyKey] 由调用方在重试间复用。
   Future<AdItem> appealAd(Object adId, String idempotencyKey) async {
-    final resp = await apiCall<AdResp>(
-      (ok, fail, eventually) => gw.appealAd(
-        adId,
-        AppealAdReq(adId: adId, idempotencyKey: idempotencyKey),
-        ok: ok,
-        fail: fail,
-        eventually: eventually,
-      ),
+    final resp = await gw.appealAd(
+      adId,
+      AppealAdReq(adId: adId, idempotencyKey: idempotencyKey),
     );
     return _requireAd(resp);
   }
@@ -200,10 +153,7 @@ class AdsRepository {
   /// 本人私有素材的字节内容，用于编辑时预览。
   /// 对应 GET /api/v2/ads/assets/{assetId}，内容以 base64 返回后在此解码。
   Future<Uint8List> readAsset(Object assetId) async {
-    final resp = await apiCall<AdAssetContentResp>(
-      (ok, fail, eventually) =>
-          gw.getAdAsset(assetId, ok: ok, fail: fail, eventually: eventually),
-    );
+    final resp = await gw.getAdAsset(assetId);
     return base64Decode(resp.contentBase64);
   }
 

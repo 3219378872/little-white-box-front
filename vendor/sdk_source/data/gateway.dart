@@ -1115,15 +1115,6 @@ class AssistantRunEvent {
   };
 }
 
-class AssistantRunEventsReq {
-  final Object id;
-  final num afterSeq;
-  AssistantRunEventsReq({required this.id, required this.afterSeq});
-  factory AssistantRunEventsReq.fromJson(Map<String, dynamic> m) =>
-      AssistantRunEventsReq(id: m['id'] ?? 0, afterSeq: m['afterSeq'] ?? 0);
-  Map<String, dynamic> toJson() => {'id': id, 'afterSeq': afterSeq};
-}
-
 class AssistantSourceCard {
   final String handle;
   final String kind;
@@ -1368,14 +1359,6 @@ class BehaviorEventResult {
     'code': code,
     'reason': reason,
   };
-}
-
-class CancelAssistantRunReq {
-  final Object id;
-  CancelAssistantRunReq({required this.id});
-  factory CancelAssistantRunReq.fromJson(Map<String, dynamic> m) =>
-      CancelAssistantRunReq(id: m['id'] ?? 0);
-  Map<String, dynamic> toJson() => {'id': id};
 }
 
 class CancelAssistantRunResp {
@@ -1665,14 +1648,6 @@ class DeleteAssistantHistoryResp {
   Map<String, dynamic> toJson() => {};
 }
 
-class DeleteCommentReq {
-  final Object commentId;
-  DeleteCommentReq({required this.commentId});
-  factory DeleteCommentReq.fromJson(Map<String, dynamic> m) =>
-      DeleteCommentReq(commentId: m['commentId'] ?? 0);
-  Map<String, dynamic> toJson() => {'commentId': commentId};
-}
-
 class DeleteCommentResp {
   DeleteCommentResp();
   factory DeleteCommentResp.fromJson(Map<String, dynamic> m) =>
@@ -1797,22 +1772,6 @@ class FollowResp {
   Map<String, dynamic> toJson() => {};
 }
 
-class GetAdAssetReq {
-  final Object assetId;
-  GetAdAssetReq({required this.assetId});
-  factory GetAdAssetReq.fromJson(Map<String, dynamic> m) =>
-      GetAdAssetReq(assetId: m['assetId'] ?? 0);
-  Map<String, dynamic> toJson() => {'assetId': assetId};
-}
-
-class GetAdReq {
-  final Object adId;
-  GetAdReq({required this.adId});
-  factory GetAdReq.fromJson(Map<String, dynamic> m) =>
-      GetAdReq(adId: m['adId'] ?? 0);
-  Map<String, dynamic> toJson() => {'adId': adId};
-}
-
 class GetAgentConsentResp {
   final bool granted;
   final num grantedAt;
@@ -1855,32 +1814,6 @@ class GetAssistantThreadResp {
   Map<String, dynamic> toJson() => {'thread': thread.toJson()};
 }
 
-class GetCommentListReq {
-  final Object postId;
-  final num page;
-  final num pageSize;
-  final num sortBy;
-  GetCommentListReq({
-    required this.postId,
-    required this.page,
-    required this.pageSize,
-    required this.sortBy,
-  });
-  factory GetCommentListReq.fromJson(Map<String, dynamic> m) =>
-      GetCommentListReq(
-        postId: m['postId'] ?? 0,
-        page: m['page'] ?? 0,
-        pageSize: m['pageSize'] ?? 0,
-        sortBy: m['sortBy'] ?? 0,
-      );
-  Map<String, dynamic> toJson() => {
-    'postId': postId,
-    'page': page,
-    'pageSize': pageSize,
-    'sortBy': sortBy,
-  };
-}
-
 class GetCommentListResp {
   final List<CommentItem> list;
   final num total;
@@ -1906,28 +1839,6 @@ class GetCommentListResp {
   Map<String, dynamic> toJson() => {
     'list': list.map((i) => i.toJson()).toList(),
     'total': total,
-    'page': page,
-    'pageSize': pageSize,
-  };
-}
-
-class GetCommentRepliesReq {
-  final Object commentId;
-  final num page;
-  final num pageSize;
-  GetCommentRepliesReq({
-    required this.commentId,
-    required this.page,
-    required this.pageSize,
-  });
-  factory GetCommentRepliesReq.fromJson(Map<String, dynamic> m) =>
-      GetCommentRepliesReq(
-        commentId: m['commentId'] ?? 0,
-        page: m['page'] ?? 0,
-        pageSize: m['pageSize'] ?? 0,
-      );
-  Map<String, dynamic> toJson() => {
-    'commentId': commentId,
     'page': page,
     'pageSize': pageSize,
   };
@@ -1963,15 +1874,6 @@ class GetCommentRepliesResp {
   };
 }
 
-class GetConversationsReq {
-  final num page;
-  final num pageSize;
-  GetConversationsReq({required this.page, required this.pageSize});
-  factory GetConversationsReq.fromJson(Map<String, dynamic> m) =>
-      GetConversationsReq(page: m['page'] ?? 0, pageSize: m['pageSize'] ?? 0);
-  Map<String, dynamic> toJson() => {'page': page, 'pageSize': pageSize};
-}
-
 class GetConversationsResp {
   final List<ConversationItem> conversations;
   final num total;
@@ -1990,27 +1892,6 @@ class GetConversationsResp {
   Map<String, dynamic> toJson() => {
     'conversations': conversations.map((i) => i.toJson()).toList(),
     'total': total,
-  };
-}
-
-class GetFollowFeedReq {
-  final num cursorCreatedAt;
-  final Object cursorPostId;
-  final num pageSize;
-  GetFollowFeedReq({
-    required this.cursorCreatedAt,
-    required this.cursorPostId,
-    required this.pageSize,
-  });
-  factory GetFollowFeedReq.fromJson(Map<String, dynamic> m) => GetFollowFeedReq(
-    cursorCreatedAt: m['cursorCreatedAt'] ?? 0,
-    cursorPostId: m['cursorPostId'] ?? 0,
-    pageSize: m['pageSize'] ?? 0,
-  );
-  Map<String, dynamic> toJson() => {
-    'cursorCreatedAt': cursorCreatedAt,
-    'cursorPostId': cursorPostId,
-    'pageSize': pageSize,
   };
 }
 
@@ -2042,27 +1923,6 @@ class GetFollowFeedResp {
   };
 }
 
-class GetMessagesReq {
-  final Object conversationId;
-  final Object lastId;
-  final num pageSize;
-  GetMessagesReq({
-    required this.conversationId,
-    required this.lastId,
-    required this.pageSize,
-  });
-  factory GetMessagesReq.fromJson(Map<String, dynamic> m) => GetMessagesReq(
-    conversationId: m['id'] ?? 0,
-    lastId: m['lastId'] ?? 0,
-    pageSize: m['pageSize'] ?? 0,
-  );
-  Map<String, dynamic> toJson() => {
-    'id': conversationId,
-    'lastId': lastId,
-    'pageSize': pageSize,
-  };
-}
-
 class GetMessagesResp {
   final List<MessageItem> messages;
   final bool hasMore;
@@ -2077,13 +1937,6 @@ class GetMessagesResp {
     'messages': messages.map((i) => i.toJson()).toList(),
     'hasMore': hasMore,
   };
-}
-
-class GetMyAdvertiserReq {
-  GetMyAdvertiserReq();
-  factory GetMyAdvertiserReq.fromJson(Map<String, dynamic> m) =>
-      GetMyAdvertiserReq();
-  Map<String, dynamic> toJson() => {};
 }
 
 class GetPersonalizationPreferenceResp {
@@ -2104,27 +1957,6 @@ class GetPersonalizationPreferenceResp {
   };
 }
 
-class GetPostListReq {
-  final num pageSize;
-  final num sortBy;
-  final String cursor;
-  GetPostListReq({
-    required this.pageSize,
-    required this.sortBy,
-    required this.cursor,
-  });
-  factory GetPostListReq.fromJson(Map<String, dynamic> m) => GetPostListReq(
-    pageSize: m['pageSize'] ?? 0,
-    sortBy: m['sortBy'] ?? 0,
-    cursor: m['cursor']?.toString() ?? "",
-  );
-  Map<String, dynamic> toJson() => {
-    'pageSize': pageSize,
-    'sortBy': sortBy,
-    'cursor': cursor,
-  };
-}
-
 class GetPostListResp {
   final List<PostItem> list;
   final String nextCursor;
@@ -2139,14 +1971,6 @@ class GetPostListResp {
     'list': list.map((i) => i.toJson()).toList(),
     'nextCursor': nextCursor,
   };
-}
-
-class GetPostReq {
-  final Object postId;
-  GetPostReq({required this.postId});
-  factory GetPostReq.fromJson(Map<String, dynamic> m) =>
-      GetPostReq(postId: m['postId'] ?? 0);
-  Map<String, dynamic> toJson() => {'postId': postId};
 }
 
 class GetPostResp {
@@ -2230,52 +2054,6 @@ class GetPostResp {
   };
 }
 
-class GetRecommendFeedReq {
-  final String anonymousId;
-  final String scene;
-  final String requestId;
-  final String sessionId;
-  final String cursor;
-  final num pageSize;
-  final String experimentId;
-  final num adSlots;
-  final String market;
-  GetRecommendFeedReq({
-    required this.anonymousId,
-    required this.scene,
-    required this.requestId,
-    required this.sessionId,
-    required this.cursor,
-    required this.pageSize,
-    required this.experimentId,
-    required this.adSlots,
-    required this.market,
-  });
-  factory GetRecommendFeedReq.fromJson(Map<String, dynamic> m) =>
-      GetRecommendFeedReq(
-        anonymousId: m['anonymousId']?.toString() ?? "",
-        scene: m['scene']?.toString() ?? "",
-        requestId: m['requestId']?.toString() ?? "",
-        sessionId: m['sessionId']?.toString() ?? "",
-        cursor: m['cursor']?.toString() ?? "",
-        pageSize: m['pageSize'] ?? 0,
-        experimentId: m['experimentId']?.toString() ?? "",
-        adSlots: m['adSlots'] ?? 0,
-        market: m['market']?.toString() ?? "",
-      );
-  Map<String, dynamic> toJson() => {
-    'anonymousId': anonymousId,
-    'scene': scene,
-    'requestId': requestId,
-    'sessionId': sessionId,
-    'cursor': cursor,
-    'pageSize': pageSize,
-    'experimentId': experimentId,
-    'adSlots': adSlots,
-    'market': market,
-  };
-}
-
 class GetRecommendFeedResp {
   final List<RecommendFeedItem> items;
   final String nextCursor;
@@ -2321,40 +2099,6 @@ class GetRecommendFeedResp {
   };
 }
 
-class GetReviewEvidenceMediaReq {
-  final Object taskId;
-  final Object mediaId;
-  GetReviewEvidenceMediaReq({required this.taskId, required this.mediaId});
-  factory GetReviewEvidenceMediaReq.fromJson(Map<String, dynamic> m) =>
-      GetReviewEvidenceMediaReq(
-        taskId: m['taskId'] ?? 0,
-        mediaId: m['mediaId'] ?? 0,
-      );
-  Map<String, dynamic> toJson() => {'taskId': taskId, 'mediaId': mediaId};
-}
-
-class GetReviewQueueReq {
-  GetReviewQueueReq();
-  factory GetReviewQueueReq.fromJson(Map<String, dynamic> m) =>
-      GetReviewQueueReq();
-  Map<String, dynamic> toJson() => {};
-}
-
-class GetReviewTaskReq {
-  final Object taskId;
-  GetReviewTaskReq({required this.taskId});
-  factory GetReviewTaskReq.fromJson(Map<String, dynamic> m) =>
-      GetReviewTaskReq(taskId: m['taskId'] ?? 0);
-  Map<String, dynamic> toJson() => {'taskId': taskId};
-}
-
-class GetReviewerProfileReq {
-  GetReviewerProfileReq();
-  factory GetReviewerProfileReq.fromJson(Map<String, dynamic> m) =>
-      GetReviewerProfileReq();
-  Map<String, dynamic> toJson() => {};
-}
-
 class GetUnreadSummaryResp {
   final num messageUnread;
   final num notificationUnread;
@@ -2371,65 +2115,6 @@ class GetUnreadSummaryResp {
     'messageUnread': messageUnread,
     'notificationUnread': notificationUnread,
   };
-}
-
-class GetUserFavoritesReq {
-  final Object userId;
-  final num page;
-  final num pageSize;
-  final String cursor;
-  GetUserFavoritesReq({
-    required this.userId,
-    required this.page,
-    required this.pageSize,
-    required this.cursor,
-  });
-  factory GetUserFavoritesReq.fromJson(Map<String, dynamic> m) =>
-      GetUserFavoritesReq(
-        userId: m['userId'] ?? 0,
-        page: m['page'] ?? 0,
-        pageSize: m['pageSize'] ?? 0,
-        cursor: m['cursor']?.toString() ?? "",
-      );
-  Map<String, dynamic> toJson() => {
-    'userId': userId,
-    'page': page,
-    'pageSize': pageSize,
-    'cursor': cursor,
-  };
-}
-
-class GetUserPostsReq {
-  final Object userId;
-  final num pageSize;
-  final num sortBy;
-  final String cursor;
-  GetUserPostsReq({
-    required this.userId,
-    required this.pageSize,
-    required this.sortBy,
-    required this.cursor,
-  });
-  factory GetUserPostsReq.fromJson(Map<String, dynamic> m) => GetUserPostsReq(
-    userId: m['userId'] ?? 0,
-    pageSize: m['pageSize'] ?? 0,
-    sortBy: m['sortBy'] ?? 0,
-    cursor: m['cursor']?.toString() ?? "",
-  );
-  Map<String, dynamic> toJson() => {
-    'userId': userId,
-    'pageSize': pageSize,
-    'sortBy': sortBy,
-    'cursor': cursor,
-  };
-}
-
-class GetUserReq {
-  final Object userId;
-  GetUserReq({required this.userId});
-  factory GetUserReq.fromJson(Map<String, dynamic> m) =>
-      GetUserReq(userId: m['userId'] ?? 0);
-  Map<String, dynamic> toJson() => {'userId': userId};
 }
 
 class GetUserResp {
@@ -2501,12 +2186,6 @@ class HealthReadyResp {
   };
 }
 
-class HealthReq {
-  HealthReq();
-  factory HealthReq.fromJson(Map<String, dynamic> m) => HealthReq();
-  Map<String, dynamic> toJson() => {};
-}
-
 class HealthResp {
   final String status;
   HealthResp({required this.status});
@@ -2541,13 +2220,6 @@ class LikeReq {
 class LikeResp {
   LikeResp();
   factory LikeResp.fromJson(Map<String, dynamic> m) => LikeResp();
-  Map<String, dynamic> toJson() => {};
-}
-
-class ListAdPoliciesReq {
-  ListAdPoliciesReq();
-  factory ListAdPoliciesReq.fromJson(Map<String, dynamic> m) =>
-      ListAdPoliciesReq();
   Map<String, dynamic> toJson() => {};
 }
 
@@ -2587,17 +2259,6 @@ class ListAdPoliciesResp {
   };
 }
 
-class ListAdsReq {
-  final String cursor;
-  final num pageSize;
-  ListAdsReq({required this.cursor, required this.pageSize});
-  factory ListAdsReq.fromJson(Map<String, dynamic> m) => ListAdsReq(
-    cursor: m['cursor']?.toString() ?? "",
-    pageSize: m['pageSize'] ?? 0,
-  );
-  Map<String, dynamic> toJson() => {'cursor': cursor, 'pageSize': pageSize};
-}
-
 class ListAdsResp {
   final List<AdItem> ads;
   final String nextCursor;
@@ -2619,14 +2280,6 @@ class ListAdsResp {
     'nextCursor': nextCursor,
     'hasMore': hasMore,
   };
-}
-
-class ListAssistantMemoryReq {
-  final String target;
-  ListAssistantMemoryReq({required this.target});
-  factory ListAssistantMemoryReq.fromJson(Map<String, dynamic> m) =>
-      ListAssistantMemoryReq(target: m['target']?.toString() ?? "");
-  Map<String, dynamic> toJson() => {'target': target};
 }
 
 class ListAssistantMemoryResp {
@@ -2656,32 +2309,6 @@ class ListAssistantMemoryResp {
   };
 }
 
-class ListAssistantMessagesReq {
-  final Object sessionId;
-  final Object afterId;
-  final Object beforeId;
-  final num limit;
-  ListAssistantMessagesReq({
-    required this.sessionId,
-    required this.afterId,
-    required this.beforeId,
-    required this.limit,
-  });
-  factory ListAssistantMessagesReq.fromJson(Map<String, dynamic> m) =>
-      ListAssistantMessagesReq(
-        sessionId: m['sessionId'] ?? 0,
-        afterId: m['afterId'] ?? 0,
-        beforeId: m['beforeId'] ?? 0,
-        limit: m['limit'] ?? 0,
-      );
-  Map<String, dynamic> toJson() => {
-    'sessionId': sessionId,
-    'afterId': afterId,
-    'beforeId': beforeId,
-    'limit': limit,
-  };
-}
-
 class ListAssistantMessagesResp {
   final List<AssistantMessage> messages;
   final bool hasMore;
@@ -2708,18 +2335,6 @@ class ListAssistantMessagesResp {
     'hasMore': hasMore,
     'nextBeforeId': nextBeforeId,
   };
-}
-
-class ListReviewSeedsReq {
-  final String status;
-  final num limit;
-  ListReviewSeedsReq({required this.status, required this.limit});
-  factory ListReviewSeedsReq.fromJson(Map<String, dynamic> m) =>
-      ListReviewSeedsReq(
-        status: m['status']?.toString() ?? "",
-        limit: m['limit'] ?? 0,
-      );
-  Map<String, dynamic> toJson() => {'status': status, 'limit': limit};
 }
 
 class ListReviewSeedsResp {
@@ -2795,14 +2410,6 @@ class MarkAssistantThreadReadResp {
   factory MarkAssistantThreadReadResp.fromJson(Map<String, dynamic> m) =>
       MarkAssistantThreadReadResp(unreadCount: m['unreadCount'] ?? 0);
   Map<String, dynamic> toJson() => {'unreadCount': unreadCount};
-}
-
-class MarkConversationReadReq {
-  final Object conversationId;
-  MarkConversationReadReq({required this.conversationId});
-  factory MarkConversationReadReq.fromJson(Map<String, dynamic> m) =>
-      MarkConversationReadReq(conversationId: m['id'] ?? 0);
-  Map<String, dynamic> toJson() => {'id': conversationId};
 }
 
 class MarkConversationReadResp {
@@ -3225,28 +2832,6 @@ class RegisterResp {
   };
 }
 
-class RemoveAssistantMemoryReq {
-  final Object id;
-  final num version;
-  final String requestId;
-  RemoveAssistantMemoryReq({
-    required this.id,
-    required this.version,
-    required this.requestId,
-  });
-  factory RemoveAssistantMemoryReq.fromJson(Map<String, dynamic> m) =>
-      RemoveAssistantMemoryReq(
-        id: m['id'] ?? 0,
-        version: m['version'] ?? 0,
-        requestId: m['requestId']?.toString() ?? "",
-      );
-  Map<String, dynamic> toJson() => {
-    'id': id,
-    'version': version,
-    'requestId': requestId,
-  };
-}
-
 class RemoveAssistantMemoryResp {
   final Object changeId;
   RemoveAssistantMemoryResp({required this.changeId});
@@ -3448,14 +3033,6 @@ class ReviewQueueResp {
     'buckets': buckets.map((i) => i.toJson()).toList(),
     'policyVersion': policyVersion,
   };
-}
-
-class ReviewSeedActionReq {
-  final Object seedId;
-  ReviewSeedActionReq({required this.seedId});
-  factory ReviewSeedActionReq.fromJson(Map<String, dynamic> m) =>
-      ReviewSeedActionReq(seedId: m['seedId'] ?? 0);
-  Map<String, dynamic> toJson() => {'seedId': seedId};
 }
 
 class ReviewSeedItem {
@@ -3748,27 +3325,6 @@ class SearchPostItem {
   };
 }
 
-class SearchReq {
-  final String keyword;
-  final num page;
-  final num pageSize;
-  SearchReq({
-    required this.keyword,
-    required this.page,
-    required this.pageSize,
-  });
-  factory SearchReq.fromJson(Map<String, dynamic> m) => SearchReq(
-    keyword: m['keyword']?.toString() ?? "",
-    page: m['page'] ?? 0,
-    pageSize: m['pageSize'] ?? 0,
-  );
-  Map<String, dynamic> toJson() => {
-    'keyword': keyword,
-    'page': page,
-    'pageSize': pageSize,
-  };
-}
-
 class SearchResp {
   final List<SearchPostItem> posts;
   final List<SearchUserItem> users;
@@ -3821,17 +3377,6 @@ class SearchTagItem {
   Map<String, dynamic> toJson() => {'name': name, 'postCount': postCount};
 }
 
-class SearchTagsReq {
-  final String keyword;
-  final num limit;
-  SearchTagsReq({required this.keyword, required this.limit});
-  factory SearchTagsReq.fromJson(Map<String, dynamic> m) => SearchTagsReq(
-    keyword: m['keyword']?.toString() ?? "",
-    limit: m['limit'] ?? 0,
-  );
-  Map<String, dynamic> toJson() => {'keyword': keyword, 'limit': limit};
-}
-
 class SearchTagsResp {
   final List<SearchTagItem> tags;
   SearchTagsResp({required this.tags});
@@ -3875,27 +3420,6 @@ class SearchUserItem {
     'avatarUrl': avatarUrl,
     'bio': bio,
     'followerCount': followerCount,
-  };
-}
-
-class SearchUsersReq {
-  final String keyword;
-  final num page;
-  final num pageSize;
-  SearchUsersReq({
-    required this.keyword,
-    required this.page,
-    required this.pageSize,
-  });
-  factory SearchUsersReq.fromJson(Map<String, dynamic> m) => SearchUsersReq(
-    keyword: m['keyword']?.toString() ?? "",
-    page: m['page'] ?? 0,
-    pageSize: m['pageSize'] ?? 0,
-  );
-  Map<String, dynamic> toJson() => {
-    'keyword': keyword,
-    'page': page,
-    'pageSize': pageSize,
   };
 }
 
@@ -4141,14 +3665,6 @@ class SubmitReviewDecisionReq {
   };
 }
 
-class UndoAssistantMemoryChangeReq {
-  final Object id;
-  UndoAssistantMemoryChangeReq({required this.id});
-  factory UndoAssistantMemoryChangeReq.fromJson(Map<String, dynamic> m) =>
-      UndoAssistantMemoryChangeReq(id: m['id'] ?? 0);
-  Map<String, dynamic> toJson() => {'id': id};
-}
-
 class UndoAssistantMemoryChangeResp {
   final AssistantMemoryEntry entry;
   UndoAssistantMemoryChangeResp({required this.entry});
@@ -4350,20 +3866,6 @@ class UpdateProfileResp {
   Map<String, dynamic> toJson() => {};
 }
 
-class UploadAdAssetReq {
-  final String kind;
-  UploadAdAssetReq({required this.kind});
-  factory UploadAdAssetReq.fromJson(Map<String, dynamic> m) =>
-      UploadAdAssetReq(kind: m['kind']?.toString() ?? "");
-  Map<String, dynamic> toJson() => {'kind': kind};
-}
-
-class UploadImageReq {
-  UploadImageReq();
-  factory UploadImageReq.fromJson(Map<String, dynamic> m) => UploadImageReq();
-  Map<String, dynamic> toJson() => {};
-}
-
 class UploadImageResp {
   final Object mediaId;
   final String url;
@@ -4383,12 +3885,6 @@ class UploadImageResp {
     'url': url,
     'thumbnailUrl': thumbnailUrl,
   };
-}
-
-class UploadMediaReq {
-  UploadMediaReq();
-  factory UploadMediaReq.fromJson(Map<String, dynamic> m) => UploadMediaReq();
-  Map<String, dynamic> toJson() => {};
 }
 
 class UploadMediaResp {

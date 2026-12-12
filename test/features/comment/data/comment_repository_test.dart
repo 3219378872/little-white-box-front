@@ -11,7 +11,7 @@ void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
   tearDown(() => setApiClient(http.Client()));
 
-  test('fetchComments keeps the hand-built v1 query contract', () async {
+  test('fetchComments keeps the v1 query contract', () async {
     final client = ScriptedGatewayClient.always({
       'list': [
         {
@@ -56,7 +56,7 @@ void main() {
     expect(page.list.single.content, '沙发');
   });
 
-  test('fetchReplies keeps the hand-built v1 replies query contract', () async {
+  test('fetchReplies keeps the v1 replies query contract', () async {
     final client = ScriptedGatewayClient.always({
       'list': [
         {

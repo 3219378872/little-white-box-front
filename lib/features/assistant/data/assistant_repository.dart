@@ -1,13 +1,12 @@
 import 'package:http/http.dart' as http;
 
-import '../../../core/api/api_adapter.dart';
 import '../../../core/api/api_exceptions.dart';
 import '../../../core/api/json_int64.dart';
 import '../../../core/api/response_fields.dart';
 import '../../../core/api/v2_api_client.dart';
 import '../../../sdk/api/gateway.dart' as gw;
 import '../../../sdk/data/gateway.dart'
-    show GetAgentConsentResp, SetAgentConsentReq, SetAgentConsentResp;
+    show GetAgentConsentResp, SetAgentConsentReq;
 import '../../../sdk/vars/vars.dart';
 import 'assistant_event_stream.dart';
 import 'assistant_models.dart';
@@ -175,24 +174,14 @@ class AssistantRepository implements AssistantDataSource {
   // SDK getAgentConsent; int64 fields are narrowed to Dart ints.
   @override
   Future<AgentConsentStatus> loadAgentConsent() async {
-    final resp = await apiCall<GetAgentConsentResp>(
-      (ok, fail, eventually) =>
-          gw.getAgentConsent(ok: ok, fail: fail, eventually: eventually),
-    );
+    final resp = await gw.getAgentConsent();
     return AgentConsentStatus.fromSdk(resp);
   }
 
   // SDK setAgentConsent; callers reload consent afterwards.
   @override
   Future<void> setAgentConsent({required bool granted}) async {
-    await apiCall<SetAgentConsentResp>(
-      (ok, fail, eventually) => gw.setAgentConsent(
-        SetAgentConsentReq(granted: granted),
-        ok: ok,
-        fail: fail,
-        eventually: eventually,
-      ),
-    );
+    await gw.setAgentConsent(SetAgentConsentReq(granted: granted));
   }
 
   // GET /api/v2/assistant/thread; the summary is wrapped in `thread`.

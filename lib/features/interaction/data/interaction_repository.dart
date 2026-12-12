@@ -1,4 +1,3 @@
-import '../../../core/api/api_adapter.dart';
 import '../../../sdk/api/gateway.dart' as gw;
 import '../../../sdk/data/gateway.dart';
 
@@ -7,49 +6,21 @@ import '../../../sdk/data/gateway.dart';
 class InteractionRepository {
   /// 点赞目标；[targetType] 1 为帖子。
   Future<void> likeTarget(Object targetId, int targetType) {
-    return apiCall<LikeResp>(
-      (ok, fail, eventually) => gw.like(
-        LikeReq(targetId: targetId, targetType: targetType),
-        ok: ok,
-        fail: fail,
-        eventually: eventually,
-      ),
-    );
+    return gw.like(LikeReq(targetId: targetId, targetType: targetType));
   }
 
   /// 取消点赞。
   Future<void> unlikeTarget(Object targetId, int targetType) {
-    return apiCall<UnlikeResp>(
-      (ok, fail, eventually) => gw.unlike(
-        UnlikeReq(targetId: targetId, targetType: targetType),
-        ok: ok,
-        fail: fail,
-        eventually: eventually,
-      ),
-    );
+    return gw.unlike(UnlikeReq(targetId: targetId, targetType: targetType));
   }
 
   /// 收藏帖子。
   Future<void> favoritePost(Object postId) {
-    return apiCall<FavoriteResp>(
-      (ok, fail, eventually) => gw.favorite(
-        FavoriteReq(postId: postId),
-        ok: ok,
-        fail: fail,
-        eventually: eventually,
-      ),
-    );
+    return gw.favorite(FavoriteReq(postId: postId));
   }
 
   /// 取消收藏。
   Future<void> unfavoritePost(Object postId) {
-    return apiCall<UnfavoriteResp>(
-      (ok, fail, eventually) => gw.unfavorite(
-        UnfavoriteReq(postId: postId),
-        ok: ok,
-        fail: fail,
-        eventually: eventually,
-      ),
-    );
+    return gw.unfavorite(UnfavoriteReq(postId: postId));
   }
 }

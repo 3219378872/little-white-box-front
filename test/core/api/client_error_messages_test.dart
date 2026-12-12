@@ -37,7 +37,7 @@ void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
   tearDown(() => setApiClient(http.Client()));
 
-  group('SDK apiCall boundary', () {
+  group('SDK boundary', () {
     test('network failures surface a Chinese network message', () async {
       _failTransport(http.ClientException('XMLHttpRequest error.'));
       await expectLater(
@@ -47,7 +47,7 @@ void main() {
     });
 
     test('SDK decode errors surface as unrecognized data', () async {
-      // list 不是数组时生成 SDK 的 fromJson 抛 TypeError，被 SDK 以英文 toString 转交。
+      // list 不是数组时生成 SDK 的 fromJson 抛 TypeError，传输层应将它转换成可展示的中文提示。
       setApiClient(ScriptedGatewayClient.always({'list': 'oops'}));
       await expectLater(
         CommentRepository().fetchComments(

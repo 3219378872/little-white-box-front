@@ -3,627 +3,180 @@
 import 'api.dart';
 import '../data/gateway.dart';
 
-Future health({
-  Function(HealthResp)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  final url = "/api/v1/health";
-  await apiGet(
-    url,
-    ok: (data) {
-      if (ok != null)
-        ok(
-          HealthResp.fromJson(
-            Map<String, dynamic>.from(data as Map? ?? const {}),
-          ),
-        );
-    },
-    fail: fail,
-    eventually: eventually,
-  );
-}
+Future<HealthResp> health() =>
+    apiRequest('GET', "/api/v1/health", HealthResp.fromJson);
 
-Future healthReady({
-  Function(HealthReadyResp)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  final url = "/api/v1/health/ready";
-  await apiGet(
-    url,
-    ok: (data) {
-      if (ok != null)
-        ok(
-          HealthReadyResp.fromJson(
-            Map<String, dynamic>.from(data as Map? ?? const {}),
-          ),
-        );
-    },
-    fail: fail,
-    eventually: eventually,
-  );
-}
+Future<HealthReadyResp> healthReady() =>
+    apiRequest('GET', "/api/v1/health/ready", HealthReadyResp.fromJson);
 
-Future getPostList({
-  GetPostListReq? request,
-  Function(GetPostListResp)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  var url = "/api/v1/posts";
-  if (request != null) {
-    final allowed = <String>{'pageSize', 'sortBy', 'cursor'};
-    final query = request.toJson()
-      ..removeWhere((k, v) => !allowed.contains(k) || v == null);
-    url = Uri.parse(url)
-        .replace(
-          queryParameters: query.map((k, v) => MapEntry(k, v.toString())),
-        )
-        .toString();
-  }
-  await apiGet(
-    url,
-    ok: (data) {
-      if (ok != null)
-        ok(
-          GetPostListResp.fromJson(
-            Map<String, dynamic>.from(data as Map? ?? const {}),
-          ),
-        );
-    },
-    fail: fail,
-    eventually: eventually,
-  );
-}
+Future<GetPostListResp> getPostList({
+  num? pageSize,
+  num? sortBy,
+  String? cursor,
+}) => apiRequest(
+  'GET',
+  "/api/v1/posts",
+  GetPostListResp.fromJson,
+  query: {'pageSize': pageSize, 'sortBy': sortBy, 'cursor': cursor},
+);
 
-Future getPost(
+Future<GetPostResp> getPost(Object postId) => apiRequest(
+  'GET',
+  "/api/v1/post/${Uri.encodeComponent(postId.toString())}",
+  GetPostResp.fromJson,
+);
+
+Future<RegisterResp> register(RegisterReq request) => apiRequest(
+  'POST',
+  "/api/v1/auth/register",
+  RegisterResp.fromJson,
+  data: request,
+);
+
+Future<LoginResp> login(LoginReq request) =>
+    apiRequest('POST', "/api/v1/auth/login", LoginResp.fromJson, data: request);
+
+Future<SendVerifyCodeResp> sendVerifyCode(SendVerifyCodeReq request) =>
+    apiRequest(
+      'POST',
+      "/api/v1/auth/verify-code",
+      SendVerifyCodeResp.fromJson,
+      data: request,
+    );
+
+Future<RefreshTokenResp> refreshToken(RefreshTokenReq request) => apiRequest(
+  'POST',
+  "/api/v1/auth/refresh",
+  RefreshTokenResp.fromJson,
+  data: request,
+);
+
+Future<GetUserResp> getUser(Object userId) => apiRequest(
+  'GET',
+  "/api/v1/user/${Uri.encodeComponent(userId.toString())}",
+  GetUserResp.fromJson,
+);
+
+Future<GetPostListResp> getUserPosts(
+  Object userId, {
+  num? pageSize,
+  num? sortBy,
+  String? cursor,
+}) => apiRequest(
+  'GET',
+  "/api/v1/users/${Uri.encodeComponent(userId.toString())}/posts",
+  GetPostListResp.fromJson,
+  query: {'pageSize': pageSize, 'sortBy': sortBy, 'cursor': cursor},
+);
+
+Future<GetPostListResp> getUserFavorites(
+  Object userId, {
+  num? page,
+  num? pageSize,
+  String? cursor,
+}) => apiRequest(
+  'GET',
+  "/api/v1/users/${Uri.encodeComponent(userId.toString())}/favorites",
+  GetPostListResp.fromJson,
+  query: {'page': page, 'pageSize': pageSize, 'cursor': cursor},
+);
+
+Future<UpdateProfileResp> updateProfile(UpdateProfileReq request) => apiRequest(
+  'PUT',
+  "/api/v1/user/profile",
+  UpdateProfileResp.fromJson,
+  data: request,
+);
+
+Future<FollowResp> follow(FollowReq request) => apiRequest(
+  'POST',
+  "/api/v1/user/follow",
+  FollowResp.fromJson,
+  data: request,
+);
+
+Future<UnfollowResp> unfollow(UnfollowReq request) => apiRequest(
+  'DELETE',
+  "/api/v1/user/follow",
+  UnfollowResp.fromJson,
+  data: request,
+);
+
+Future<CreatePostResp> createPostV2(CreatePostReq request) =>
+    apiRequest('POST', "/api/v2/post", CreatePostResp.fromJson, data: request);
+
+Future<UpdatePostResp> updatePostV2(Object postId, UpdatePostV2Req request) =>
+    apiRequest(
+      'PUT',
+      "/api/v2/post/${Uri.encodeComponent(postId.toString())}",
+      UpdatePostResp.fromJson,
+      data: request,
+    );
+
+Future<DeletePostResp> deletePostV2(Object postId, DeletePostV2Req request) =>
+    apiRequest(
+      'DELETE',
+      "/api/v2/post/${Uri.encodeComponent(postId.toString())}",
+      DeletePostResp.fromJson,
+      data: request,
+    );
+
+Future<GetCommentListResp> getCommentList(
   Object postId, {
-  Function(GetPostResp)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  final url = "/api/v1/post/${Uri.encodeComponent(postId.toString())}";
-  await apiGet(
-    url,
-    ok: (data) {
-      if (ok != null)
-        ok(
-          GetPostResp.fromJson(
-            Map<String, dynamic>.from(data as Map? ?? const {}),
-          ),
-        );
-    },
-    fail: fail,
-    eventually: eventually,
-  );
-}
+  num? page,
+  num? pageSize,
+  num? sortBy,
+}) => apiRequest(
+  'GET',
+  "/api/v1/comments/${Uri.encodeComponent(postId.toString())}",
+  GetCommentListResp.fromJson,
+  query: {'page': page, 'pageSize': pageSize, 'sortBy': sortBy},
+);
 
-Future register(
-  RegisterReq request, {
-  Function(RegisterResp)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  final url = "/api/v1/auth/register";
-  await apiPost(
-    url,
-    request,
-    ok: (data) {
-      if (ok != null)
-        ok(
-          RegisterResp.fromJson(
-            Map<String, dynamic>.from(data as Map? ?? const {}),
-          ),
-        );
-    },
-    fail: fail,
-    eventually: eventually,
-  );
-}
-
-Future login(
-  LoginReq request, {
-  Function(LoginResp)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  final url = "/api/v1/auth/login";
-  await apiPost(
-    url,
-    request,
-    ok: (data) {
-      if (ok != null)
-        ok(
-          LoginResp.fromJson(
-            Map<String, dynamic>.from(data as Map? ?? const {}),
-          ),
-        );
-    },
-    fail: fail,
-    eventually: eventually,
-  );
-}
-
-Future sendVerifyCode(
-  SendVerifyCodeReq request, {
-  Function(SendVerifyCodeResp)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  final url = "/api/v1/auth/verify-code";
-  await apiPost(
-    url,
-    request,
-    ok: (data) {
-      if (ok != null)
-        ok(
-          SendVerifyCodeResp.fromJson(
-            Map<String, dynamic>.from(data as Map? ?? const {}),
-          ),
-        );
-    },
-    fail: fail,
-    eventually: eventually,
-  );
-}
-
-Future refreshToken(
-  RefreshTokenReq request, {
-  Function(RefreshTokenResp)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  final url = "/api/v1/auth/refresh";
-  await apiPost(
-    url,
-    request,
-    ok: (data) {
-      if (ok != null)
-        ok(
-          RefreshTokenResp.fromJson(
-            Map<String, dynamic>.from(data as Map? ?? const {}),
-          ),
-        );
-    },
-    fail: fail,
-    eventually: eventually,
-  );
-}
-
-Future getUser(
-  Object userId, {
-  Function(GetUserResp)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  final url = "/api/v1/user/${Uri.encodeComponent(userId.toString())}";
-  await apiGet(
-    url,
-    ok: (data) {
-      if (ok != null)
-        ok(
-          GetUserResp.fromJson(
-            Map<String, dynamic>.from(data as Map? ?? const {}),
-          ),
-        );
-    },
-    fail: fail,
-    eventually: eventually,
-  );
-}
-
-Future getUserPosts(
-  Object userId, {
-  GetUserPostsReq? request,
-  Function(GetPostListResp)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  var url = "/api/v1/users/${Uri.encodeComponent(userId.toString())}/posts";
-  if (request != null) {
-    final allowed = <String>{'pageSize', 'sortBy', 'cursor'};
-    final query = request.toJson()
-      ..removeWhere((k, v) => !allowed.contains(k) || v == null);
-    url = Uri.parse(url)
-        .replace(
-          queryParameters: query.map((k, v) => MapEntry(k, v.toString())),
-        )
-        .toString();
-  }
-  await apiGet(
-    url,
-    ok: (data) {
-      if (ok != null)
-        ok(
-          GetPostListResp.fromJson(
-            Map<String, dynamic>.from(data as Map? ?? const {}),
-          ),
-        );
-    },
-    fail: fail,
-    eventually: eventually,
-  );
-}
-
-Future getUserFavorites(
-  Object userId, {
-  GetUserFavoritesReq? request,
-  Function(GetPostListResp)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  var url = "/api/v1/users/${Uri.encodeComponent(userId.toString())}/favorites";
-  if (request != null) {
-    final allowed = <String>{'page', 'pageSize', 'cursor'};
-    final query = request.toJson()
-      ..removeWhere((k, v) => !allowed.contains(k) || v == null);
-    url = Uri.parse(url)
-        .replace(
-          queryParameters: query.map((k, v) => MapEntry(k, v.toString())),
-        )
-        .toString();
-  }
-  await apiGet(
-    url,
-    ok: (data) {
-      if (ok != null)
-        ok(
-          GetPostListResp.fromJson(
-            Map<String, dynamic>.from(data as Map? ?? const {}),
-          ),
-        );
-    },
-    fail: fail,
-    eventually: eventually,
-  );
-}
-
-Future updateProfile(
-  UpdateProfileReq request, {
-  Function(UpdateProfileResp)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  final url = "/api/v1/user/profile";
-  await apiPut(
-    url,
-    request,
-    ok: (data) {
-      if (ok != null)
-        ok(
-          UpdateProfileResp.fromJson(
-            Map<String, dynamic>.from(data as Map? ?? const {}),
-          ),
-        );
-    },
-    fail: fail,
-    eventually: eventually,
-  );
-}
-
-Future follow(
-  FollowReq request, {
-  Function(FollowResp)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  final url = "/api/v1/user/follow";
-  await apiPost(
-    url,
-    request,
-    ok: (data) {
-      if (ok != null)
-        ok(
-          FollowResp.fromJson(
-            Map<String, dynamic>.from(data as Map? ?? const {}),
-          ),
-        );
-    },
-    fail: fail,
-    eventually: eventually,
-  );
-}
-
-Future unfollow(
-  UnfollowReq request, {
-  Function(UnfollowResp)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  final url = "/api/v1/user/follow";
-  await apiDelete(
-    url,
-    request,
-    ok: (data) {
-      if (ok != null)
-        ok(
-          UnfollowResp.fromJson(
-            Map<String, dynamic>.from(data as Map? ?? const {}),
-          ),
-        );
-    },
-    fail: fail,
-    eventually: eventually,
-  );
-}
-
-Future createPostV2(
-  CreatePostReq request, {
-  Function(CreatePostResp)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  final url = "/api/v2/post";
-  await apiPost(
-    url,
-    request,
-    ok: (data) {
-      if (ok != null)
-        ok(
-          CreatePostResp.fromJson(
-            Map<String, dynamic>.from(data as Map? ?? const {}),
-          ),
-        );
-    },
-    fail: fail,
-    eventually: eventually,
-  );
-}
-
-Future updatePostV2(
-  Object postId,
-  UpdatePostV2Req request, {
-  Function(UpdatePostResp)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  final url = "/api/v2/post/${Uri.encodeComponent(postId.toString())}";
-  await apiPut(
-    url,
-    request,
-    ok: (data) {
-      if (ok != null)
-        ok(
-          UpdatePostResp.fromJson(
-            Map<String, dynamic>.from(data as Map? ?? const {}),
-          ),
-        );
-    },
-    fail: fail,
-    eventually: eventually,
-  );
-}
-
-Future deletePostV2(
-  Object postId,
-  DeletePostV2Req request, {
-  Function(DeletePostResp)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  final url = "/api/v2/post/${Uri.encodeComponent(postId.toString())}";
-  await apiDelete(
-    url,
-    request,
-    ok: (data) {
-      if (ok != null)
-        ok(
-          DeletePostResp.fromJson(
-            Map<String, dynamic>.from(data as Map? ?? const {}),
-          ),
-        );
-    },
-    fail: fail,
-    eventually: eventually,
-  );
-}
-
-Future getCommentList(
-  Object postId, {
-  GetCommentListReq? request,
-  Function(GetCommentListResp)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  var url = "/api/v1/comments/${Uri.encodeComponent(postId.toString())}";
-  if (request != null) {
-    final allowed = <String>{'page', 'pageSize', 'sortBy'};
-    final query = request.toJson()
-      ..removeWhere((k, v) => !allowed.contains(k) || v == null);
-    url = Uri.parse(url)
-        .replace(
-          queryParameters: query.map((k, v) => MapEntry(k, v.toString())),
-        )
-        .toString();
-  }
-  await apiGet(
-    url,
-    ok: (data) {
-      if (ok != null)
-        ok(
-          GetCommentListResp.fromJson(
-            Map<String, dynamic>.from(data as Map? ?? const {}),
-          ),
-        );
-    },
-    fail: fail,
-    eventually: eventually,
-  );
-}
-
-Future getCommentReplies(
+Future<GetCommentRepliesResp> getCommentReplies(
   Object commentId, {
-  GetCommentRepliesReq? request,
-  Function(GetCommentRepliesResp)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  var url =
-      "/api/v1/comments/${Uri.encodeComponent(commentId.toString())}/replies";
-  if (request != null) {
-    final allowed = <String>{'page', 'pageSize'};
-    final query = request.toJson()
-      ..removeWhere((k, v) => !allowed.contains(k) || v == null);
-    url = Uri.parse(url)
-        .replace(
-          queryParameters: query.map((k, v) => MapEntry(k, v.toString())),
-        )
-        .toString();
-  }
-  await apiGet(
-    url,
-    ok: (data) {
-      if (ok != null)
-        ok(
-          GetCommentRepliesResp.fromJson(
-            Map<String, dynamic>.from(data as Map? ?? const {}),
-          ),
-        );
-    },
-    fail: fail,
-    eventually: eventually,
-  );
-}
+  num? page,
+  num? pageSize,
+}) => apiRequest(
+  'GET',
+  "/api/v1/comments/${Uri.encodeComponent(commentId.toString())}/replies",
+  GetCommentRepliesResp.fromJson,
+  query: {'page': page, 'pageSize': pageSize},
+);
 
-Future createComment(
-  CreateCommentReq request, {
-  Function(CreateCommentResp)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  final url = "/api/v1/comment";
-  await apiPost(
-    url,
-    request,
-    ok: (data) {
-      if (ok != null)
-        ok(
-          CreateCommentResp.fromJson(
-            Map<String, dynamic>.from(data as Map? ?? const {}),
-          ),
-        );
-    },
-    fail: fail,
-    eventually: eventually,
-  );
-}
+Future<CreateCommentResp> createComment(CreateCommentReq request) => apiRequest(
+  'POST',
+  "/api/v1/comment",
+  CreateCommentResp.fromJson,
+  data: request,
+);
 
-Future deleteComment(
-  Object commentId,
-  DeleteCommentReq request, {
-  Function(DeleteCommentResp)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  final url = "/api/v1/comment/${Uri.encodeComponent(commentId.toString())}";
-  await apiDelete(
-    url,
-    request,
-    ok: (data) {
-      if (ok != null)
-        ok(
-          DeleteCommentResp.fromJson(
-            Map<String, dynamic>.from(data as Map? ?? const {}),
-          ),
-        );
-    },
-    fail: fail,
-    eventually: eventually,
-  );
-}
+Future<DeleteCommentResp> deleteComment(Object commentId) => apiRequest(
+  'DELETE',
+  "/api/v1/comment/${Uri.encodeComponent(commentId.toString())}",
+  DeleteCommentResp.fromJson,
+  data: const {},
+);
 
-Future like(
-  LikeReq request, {
-  Function(LikeResp)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  final url = "/api/v1/like";
-  await apiPost(
-    url,
-    request,
-    ok: (data) {
-      if (ok != null)
-        ok(
-          LikeResp.fromJson(
-            Map<String, dynamic>.from(data as Map? ?? const {}),
-          ),
-        );
-    },
-    fail: fail,
-    eventually: eventually,
-  );
-}
+Future<LikeResp> like(LikeReq request) =>
+    apiRequest('POST', "/api/v1/like", LikeResp.fromJson, data: request);
 
-Future unlike(
-  UnlikeReq request, {
-  Function(UnlikeResp)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  final url = "/api/v1/like";
-  await apiDelete(
-    url,
-    request,
-    ok: (data) {
-      if (ok != null)
-        ok(
-          UnlikeResp.fromJson(
-            Map<String, dynamic>.from(data as Map? ?? const {}),
-          ),
-        );
-    },
-    fail: fail,
-    eventually: eventually,
-  );
-}
+Future<UnlikeResp> unlike(UnlikeReq request) =>
+    apiRequest('DELETE', "/api/v1/like", UnlikeResp.fromJson, data: request);
 
-Future favorite(
-  FavoriteReq request, {
-  Function(FavoriteResp)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  final url = "/api/v1/favorite";
-  await apiPost(
-    url,
-    request,
-    ok: (data) {
-      if (ok != null)
-        ok(
-          FavoriteResp.fromJson(
-            Map<String, dynamic>.from(data as Map? ?? const {}),
-          ),
-        );
-    },
-    fail: fail,
-    eventually: eventually,
-  );
-}
+Future<FavoriteResp> favorite(FavoriteReq request) => apiRequest(
+  'POST',
+  "/api/v1/favorite",
+  FavoriteResp.fromJson,
+  data: request,
+);
 
-Future unfavorite(
-  UnfavoriteReq request, {
-  Function(UnfavoriteResp)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  final url = "/api/v1/favorite";
-  await apiDelete(
-    url,
-    request,
-    ok: (data) {
-      if (ok != null)
-        ok(
-          UnfavoriteResp.fromJson(
-            Map<String, dynamic>.from(data as Map? ?? const {}),
-          ),
-        );
-    },
-    fail: fail,
-    eventually: eventually,
-  );
-}
+Future<UnfavoriteResp> unfavorite(UnfavoriteReq request) => apiRequest(
+  'DELETE',
+  "/api/v1/favorite",
+  UnfavoriteResp.fromJson,
+  data: request,
+);
 
 const uploadImagePath = "/api/v1/media/image";
 
@@ -631,1336 +184,445 @@ const uploadVideoPath = "/api/v1/media/video";
 
 const uploadAudioPath = "/api/v1/media/audio";
 
-Future recordBehaviorEvents(
-  RecordBehaviorEventsReq request, {
-  Function(RecordBehaviorEventsResp)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  final url = "/api/v2/behavior/events";
-  await apiPost(
-    url,
-    request,
-    ok: (data) {
-      if (ok != null)
-        ok(
-          RecordBehaviorEventsResp.fromJson(
-            Map<String, dynamic>.from(data as Map? ?? const {}),
-          ),
-        );
-    },
-    fail: fail,
-    eventually: eventually,
-  );
-}
+Future<RecordBehaviorEventsResp> recordBehaviorEvents(
+  RecordBehaviorEventsReq request,
+) => apiRequest(
+  'POST',
+  "/api/v2/behavior/events",
+  RecordBehaviorEventsResp.fromJson,
+  data: request,
+);
 
-Future getFollowFeed({
-  GetFollowFeedReq? request,
-  Function(GetFollowFeedResp)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  var url = "/api/v2/feed/follow";
-  if (request != null) {
-    final allowed = <String>{'cursorCreatedAt', 'cursorPostId', 'pageSize'};
-    final query = request.toJson()
-      ..removeWhere((k, v) => !allowed.contains(k) || v == null);
-    url = Uri.parse(url)
-        .replace(
-          queryParameters: query.map((k, v) => MapEntry(k, v.toString())),
-        )
-        .toString();
-  }
-  await apiGet(
-    url,
-    ok: (data) {
-      if (ok != null)
-        ok(
-          GetFollowFeedResp.fromJson(
-            Map<String, dynamic>.from(data as Map? ?? const {}),
-          ),
-        );
-    },
-    fail: fail,
-    eventually: eventually,
-  );
-}
+Future<GetFollowFeedResp> getFollowFeed({
+  num? cursorCreatedAt,
+  Object? cursorPostId,
+  num? pageSize,
+}) => apiRequest(
+  'GET',
+  "/api/v2/feed/follow",
+  GetFollowFeedResp.fromJson,
+  query: {
+    'cursorCreatedAt': cursorCreatedAt,
+    'cursorPostId': cursorPostId,
+    'pageSize': pageSize,
+  },
+);
 
-Future getRecommendFeed({
-  GetRecommendFeedReq? request,
-  Function(GetRecommendFeedResp)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  var url = "/api/v2/feed/recommend";
-  if (request != null) {
-    final allowed = <String>{
-      'anonymousId',
-      'scene',
-      'requestId',
-      'sessionId',
-      'cursor',
-      'pageSize',
-      'experimentId',
-      'adSlots',
-      'market',
-    };
-    final query = request.toJson()
-      ..removeWhere((k, v) => !allowed.contains(k) || v == null);
-    url = Uri.parse(url)
-        .replace(
-          queryParameters: query.map((k, v) => MapEntry(k, v.toString())),
-        )
-        .toString();
-  }
-  await apiGet(
-    url,
-    ok: (data) {
-      if (ok != null)
-        ok(
-          GetRecommendFeedResp.fromJson(
-            Map<String, dynamic>.from(data as Map? ?? const {}),
-          ),
-        );
-    },
-    fail: fail,
-    eventually: eventually,
-  );
-}
+Future<GetRecommendFeedResp> getRecommendFeed({
+  String? anonymousId,
+  String? scene,
+  required String requestId,
+  String? sessionId,
+  String? cursor,
+  num? pageSize,
+  String? experimentId,
+  num? adSlots,
+  String? market,
+}) => apiRequest(
+  'GET',
+  "/api/v2/feed/recommend",
+  GetRecommendFeedResp.fromJson,
+  query: {
+    'anonymousId': anonymousId,
+    'scene': scene,
+    'requestId': requestId,
+    'sessionId': sessionId,
+    'cursor': cursor,
+    'pageSize': pageSize,
+    'experimentId': experimentId,
+    'adSlots': adSlots,
+    'market': market,
+  },
+);
 
-Future search({
-  SearchReq? request,
-  Function(SearchResp)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  var url = "/api/v2/search";
-  if (request != null) {
-    final allowed = <String>{'keyword', 'page', 'pageSize'};
-    final query = request.toJson()
-      ..removeWhere((k, v) => !allowed.contains(k) || v == null);
-    url = Uri.parse(url)
-        .replace(
-          queryParameters: query.map((k, v) => MapEntry(k, v.toString())),
-        )
-        .toString();
-  }
-  await apiGet(
-    url,
-    ok: (data) {
-      if (ok != null)
-        ok(
-          SearchResp.fromJson(
-            Map<String, dynamic>.from(data as Map? ?? const {}),
-          ),
-        );
-    },
-    fail: fail,
-    eventually: eventually,
-  );
-}
+Future<SearchResp> search({
+  required String keyword,
+  num? page,
+  num? pageSize,
+}) => apiRequest(
+  'GET',
+  "/api/v2/search",
+  SearchResp.fromJson,
+  query: {'keyword': keyword, 'page': page, 'pageSize': pageSize},
+);
 
-Future searchUsers({
-  SearchUsersReq? request,
-  Function(SearchUsersResp)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  var url = "/api/v2/search/users";
-  if (request != null) {
-    final allowed = <String>{'keyword', 'page', 'pageSize'};
-    final query = request.toJson()
-      ..removeWhere((k, v) => !allowed.contains(k) || v == null);
-    url = Uri.parse(url)
-        .replace(
-          queryParameters: query.map((k, v) => MapEntry(k, v.toString())),
-        )
-        .toString();
-  }
-  await apiGet(
-    url,
-    ok: (data) {
-      if (ok != null)
-        ok(
-          SearchUsersResp.fromJson(
-            Map<String, dynamic>.from(data as Map? ?? const {}),
-          ),
-        );
-    },
-    fail: fail,
-    eventually: eventually,
-  );
-}
+Future<SearchUsersResp> searchUsers({
+  required String keyword,
+  num? page,
+  num? pageSize,
+}) => apiRequest(
+  'GET',
+  "/api/v2/search/users",
+  SearchUsersResp.fromJson,
+  query: {'keyword': keyword, 'page': page, 'pageSize': pageSize},
+);
 
-Future searchTags({
-  SearchTagsReq? request,
-  Function(SearchTagsResp)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  var url = "/api/v2/search/tags";
-  if (request != null) {
-    final allowed = <String>{'keyword', 'limit'};
-    final query = request.toJson()
-      ..removeWhere((k, v) => !allowed.contains(k) || v == null);
-    url = Uri.parse(url)
-        .replace(
-          queryParameters: query.map((k, v) => MapEntry(k, v.toString())),
-        )
-        .toString();
-  }
-  await apiGet(
-    url,
-    ok: (data) {
-      if (ok != null)
-        ok(
-          SearchTagsResp.fromJson(
-            Map<String, dynamic>.from(data as Map? ?? const {}),
-          ),
-        );
-    },
-    fail: fail,
-    eventually: eventually,
-  );
-}
+Future<SearchTagsResp> searchTags({required String keyword, num? limit}) =>
+    apiRequest(
+      'GET',
+      "/api/v2/search/tags",
+      SearchTagsResp.fromJson,
+      query: {'keyword': keyword, 'limit': limit},
+    );
 
-Future getConversations({
-  GetConversationsReq? request,
-  Function(GetConversationsResp)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  var url = "/api/v2/messages/conversations";
-  if (request != null) {
-    final allowed = <String>{'page', 'pageSize'};
-    final query = request.toJson()
-      ..removeWhere((k, v) => !allowed.contains(k) || v == null);
-    url = Uri.parse(url)
-        .replace(
-          queryParameters: query.map((k, v) => MapEntry(k, v.toString())),
-        )
-        .toString();
-  }
-  await apiGet(
-    url,
-    ok: (data) {
-      if (ok != null)
-        ok(
-          GetConversationsResp.fromJson(
-            Map<String, dynamic>.from(data as Map? ?? const {}),
-          ),
-        );
-    },
-    fail: fail,
-    eventually: eventually,
-  );
-}
+Future<GetConversationsResp> getConversations({num? page, num? pageSize}) =>
+    apiRequest(
+      'GET',
+      "/api/v2/messages/conversations",
+      GetConversationsResp.fromJson,
+      query: {'page': page, 'pageSize': pageSize},
+    );
 
-Future getMessages(
+Future<GetMessagesResp> getMessages(
   Object id, {
-  GetMessagesReq? request,
-  Function(GetMessagesResp)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  var url =
-      "/api/v2/messages/conversations/${Uri.encodeComponent(id.toString())}";
-  if (request != null) {
-    final allowed = <String>{'lastId', 'pageSize'};
-    final query = request.toJson()
-      ..removeWhere((k, v) => !allowed.contains(k) || v == null);
-    url = Uri.parse(url)
-        .replace(
-          queryParameters: query.map((k, v) => MapEntry(k, v.toString())),
-        )
-        .toString();
-  }
-  await apiGet(
-    url,
-    ok: (data) {
-      if (ok != null)
-        ok(
-          GetMessagesResp.fromJson(
-            Map<String, dynamic>.from(data as Map? ?? const {}),
-          ),
-        );
-    },
-    fail: fail,
-    eventually: eventually,
-  );
-}
+  Object? lastId,
+  num? pageSize,
+}) => apiRequest(
+  'GET',
+  "/api/v2/messages/conversations/${Uri.encodeComponent(id.toString())}",
+  GetMessagesResp.fromJson,
+  query: {'lastId': lastId, 'pageSize': pageSize},
+);
 
-Future sendMessage(
-  SendMessageReq request, {
-  Function(SendMessageResp)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  final url = "/api/v2/messages";
-  await apiPost(
-    url,
-    request,
-    ok: (data) {
-      if (ok != null)
-        ok(
-          SendMessageResp.fromJson(
-            Map<String, dynamic>.from(data as Map? ?? const {}),
-          ),
-        );
-    },
-    fail: fail,
-    eventually: eventually,
-  );
-}
+Future<SendMessageResp> sendMessage(SendMessageReq request) => apiRequest(
+  'POST',
+  "/api/v2/messages",
+  SendMessageResp.fromJson,
+  data: request,
+);
 
-Future markConversationRead(
-  Object id,
-  MarkConversationReadReq request, {
-  Function(MarkConversationReadResp)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  final url =
-      "/api/v2/messages/conversations/${Uri.encodeComponent(id.toString())}/read";
-  await apiPost(
-    url,
-    request,
-    ok: (data) {
-      if (ok != null)
-        ok(
-          MarkConversationReadResp.fromJson(
-            Map<String, dynamic>.from(data as Map? ?? const {}),
-          ),
-        );
-    },
-    fail: fail,
-    eventually: eventually,
-  );
-}
+Future<MarkConversationReadResp> markConversationRead(Object id) => apiRequest(
+  'POST',
+  "/api/v2/messages/conversations/${Uri.encodeComponent(id.toString())}/read",
+  MarkConversationReadResp.fromJson,
+  data: const {},
+);
 
-Future getUnreadSummary({
-  Function(GetUnreadSummaryResp)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  final url = "/api/v2/messages/unread";
-  await apiGet(
-    url,
-    ok: (data) {
-      if (ok != null)
-        ok(
-          GetUnreadSummaryResp.fromJson(
-            Map<String, dynamic>.from(data as Map? ?? const {}),
-          ),
-        );
-    },
-    fail: fail,
-    eventually: eventually,
-  );
-}
+Future<GetUnreadSummaryResp> getUnreadSummary() =>
+    apiRequest('GET', "/api/v2/messages/unread", GetUnreadSummaryResp.fromJson);
 
 String assistantRunEventsPath(Object id) =>
     "/api/v2/assistant/runs/${Uri.encodeComponent(id.toString())}/events";
 
-Future getAgentConsent({
-  Function(GetAgentConsentResp)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  final url = "/api/v2/assistant/consent";
-  await apiGet(
-    url,
-    ok: (data) {
-      if (ok != null)
-        ok(
-          GetAgentConsentResp.fromJson(
-            Map<String, dynamic>.from(data as Map? ?? const {}),
-          ),
-        );
-    },
-    fail: fail,
-    eventually: eventually,
-  );
-}
+Future<GetAgentConsentResp> getAgentConsent() => apiRequest(
+  'GET',
+  "/api/v2/assistant/consent",
+  GetAgentConsentResp.fromJson,
+);
 
-Future setAgentConsent(
-  SetAgentConsentReq request, {
-  Function(SetAgentConsentResp)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  final url = "/api/v2/assistant/consent";
-  await apiPost(
-    url,
-    request,
-    ok: (data) {
-      if (ok != null)
-        ok(
-          SetAgentConsentResp.fromJson(
-            Map<String, dynamic>.from(data as Map? ?? const {}),
-          ),
-        );
-    },
-    fail: fail,
-    eventually: eventually,
-  );
-}
+Future<SetAgentConsentResp> setAgentConsent(SetAgentConsentReq request) =>
+    apiRequest(
+      'POST',
+      "/api/v2/assistant/consent",
+      SetAgentConsentResp.fromJson,
+      data: request,
+    );
 
-Future getAssistantThread({
-  Function(GetAssistantThreadResp)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  final url = "/api/v2/assistant/thread";
-  await apiGet(
-    url,
-    ok: (data) {
-      if (ok != null)
-        ok(
-          GetAssistantThreadResp.fromJson(
-            Map<String, dynamic>.from(data as Map? ?? const {}),
-          ),
-        );
-    },
-    fail: fail,
-    eventually: eventually,
-  );
-}
+Future<GetAssistantThreadResp> getAssistantThread() => apiRequest(
+  'GET',
+  "/api/v2/assistant/thread",
+  GetAssistantThreadResp.fromJson,
+);
 
-Future listAssistantMessages({
-  ListAssistantMessagesReq? request,
-  Function(ListAssistantMessagesResp)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  var url = "/api/v2/assistant/messages";
-  if (request != null) {
-    final allowed = <String>{'sessionId', 'afterId', 'beforeId', 'limit'};
-    final query = request.toJson()
-      ..removeWhere((k, v) => !allowed.contains(k) || v == null);
-    url = Uri.parse(url)
-        .replace(
-          queryParameters: query.map((k, v) => MapEntry(k, v.toString())),
-        )
-        .toString();
-  }
-  await apiGet(
-    url,
-    ok: (data) {
-      if (ok != null)
-        ok(
-          ListAssistantMessagesResp.fromJson(
-            Map<String, dynamic>.from(data as Map? ?? const {}),
-          ),
-        );
-    },
-    fail: fail,
-    eventually: eventually,
-  );
-}
+Future<ListAssistantMessagesResp> listAssistantMessages({
+  Object? sessionId,
+  Object? afterId,
+  Object? beforeId,
+  num? limit,
+}) => apiRequest(
+  'GET',
+  "/api/v2/assistant/messages",
+  ListAssistantMessagesResp.fromJson,
+  query: {
+    'sessionId': sessionId,
+    'afterId': afterId,
+    'beforeId': beforeId,
+    'limit': limit,
+  },
+);
 
-Future postAssistantMessage(
-  PostAssistantMessageReq request, {
-  Function(PostAssistantMessageResp)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  final url = "/api/v2/assistant/messages";
-  await apiPost(
-    url,
-    request,
-    ok: (data) {
-      if (ok != null)
-        ok(
-          PostAssistantMessageResp.fromJson(
-            Map<String, dynamic>.from(data as Map? ?? const {}),
-          ),
-        );
-    },
-    fail: fail,
-    eventually: eventually,
-  );
-}
+Future<PostAssistantMessageResp> postAssistantMessage(
+  PostAssistantMessageReq request,
+) => apiRequest(
+  'POST',
+  "/api/v2/assistant/messages",
+  PostAssistantMessageResp.fromJson,
+  data: request,
+);
 
-Future markAssistantThreadRead({
-  Function(MarkAssistantThreadReadResp)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  final url = "/api/v2/assistant/thread/read";
-  await apiPost(
-    url,
-    const {},
-    ok: (data) {
-      if (ok != null)
-        ok(
-          MarkAssistantThreadReadResp.fromJson(
-            Map<String, dynamic>.from(data as Map? ?? const {}),
-          ),
-        );
-    },
-    fail: fail,
-    eventually: eventually,
-  );
-}
+Future<MarkAssistantThreadReadResp> markAssistantThreadRead() => apiRequest(
+  'POST',
+  "/api/v2/assistant/thread/read",
+  MarkAssistantThreadReadResp.fromJson,
+  data: const {},
+);
 
-Future deleteAssistantHistory({
-  Function(DeleteAssistantHistoryResp)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  final url = "/api/v2/assistant/history";
-  await apiDelete(
-    url,
-    const {},
-    ok: (data) {
-      if (ok != null)
-        ok(
-          DeleteAssistantHistoryResp.fromJson(
-            Map<String, dynamic>.from(data as Map? ?? const {}),
-          ),
-        );
-    },
-    fail: fail,
-    eventually: eventually,
-  );
-}
+Future<DeleteAssistantHistoryResp> deleteAssistantHistory() => apiRequest(
+  'DELETE',
+  "/api/v2/assistant/history",
+  DeleteAssistantHistoryResp.fromJson,
+  data: const {},
+);
 
-Future cancelAssistantRun(
+Future<CancelAssistantRunResp> cancelAssistantRun(Object id) => apiRequest(
+  'POST',
+  "/api/v2/assistant/runs/${Uri.encodeComponent(id.toString())}/cancel",
+  CancelAssistantRunResp.fromJson,
+  data: const {},
+);
+
+Future<ConfirmAssistantRunResp> confirmAssistantRun(
   Object id,
-  CancelAssistantRunReq request, {
-  Function(CancelAssistantRunResp)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  final url =
-      "/api/v2/assistant/runs/${Uri.encodeComponent(id.toString())}/cancel";
-  await apiPost(
-    url,
-    request,
-    ok: (data) {
-      if (ok != null)
-        ok(
-          CancelAssistantRunResp.fromJson(
-            Map<String, dynamic>.from(data as Map? ?? const {}),
-          ),
-        );
-    },
-    fail: fail,
-    eventually: eventually,
-  );
-}
+  ConfirmAssistantRunReq request,
+) => apiRequest(
+  'POST',
+  "/api/v2/assistant/runs/${Uri.encodeComponent(id.toString())}/confirm",
+  ConfirmAssistantRunResp.fromJson,
+  data: request,
+);
 
-Future confirmAssistantRun(
+Future<AnswerAssistantQuestionsResp> answerAssistantQuestions(
   Object id,
-  ConfirmAssistantRunReq request, {
-  Function(ConfirmAssistantRunResp)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  final url =
-      "/api/v2/assistant/runs/${Uri.encodeComponent(id.toString())}/confirm";
-  await apiPost(
-    url,
-    request,
-    ok: (data) {
-      if (ok != null)
-        ok(
-          ConfirmAssistantRunResp.fromJson(
-            Map<String, dynamic>.from(data as Map? ?? const {}),
-          ),
-        );
-    },
-    fail: fail,
-    eventually: eventually,
-  );
-}
+  AnswerAssistantQuestionsReq request,
+) => apiRequest(
+  'POST',
+  "/api/v2/assistant/runs/${Uri.encodeComponent(id.toString())}/answers",
+  AnswerAssistantQuestionsResp.fromJson,
+  data: request,
+);
 
-Future answerAssistantQuestions(
+Future<ListAssistantMemoryResp> listAssistantMemory({String? target}) =>
+    apiRequest(
+      'GET',
+      "/api/v2/assistant/memory",
+      ListAssistantMemoryResp.fromJson,
+      query: {'target': target},
+    );
+
+Future<AddAssistantMemoryResp> addAssistantMemory(
+  AddAssistantMemoryReq request,
+) => apiRequest(
+  'POST',
+  "/api/v2/assistant/memory",
+  AddAssistantMemoryResp.fromJson,
+  data: request,
+);
+
+Future<ReplaceAssistantMemoryResp> replaceAssistantMemory(
   Object id,
-  AnswerAssistantQuestionsReq request, {
-  Function(AnswerAssistantQuestionsResp)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  final url =
-      "/api/v2/assistant/runs/${Uri.encodeComponent(id.toString())}/answers";
-  await apiPost(
-    url,
-    request,
-    ok: (data) {
-      if (ok != null)
-        ok(
-          AnswerAssistantQuestionsResp.fromJson(
-            Map<String, dynamic>.from(data as Map? ?? const {}),
-          ),
-        );
-    },
-    fail: fail,
-    eventually: eventually,
-  );
-}
+  ReplaceAssistantMemoryReq request,
+) => apiRequest(
+  'PATCH',
+  "/api/v2/assistant/memory/${Uri.encodeComponent(id.toString())}",
+  ReplaceAssistantMemoryResp.fromJson,
+  data: request,
+);
 
-Future listAssistantMemory({
-  ListAssistantMemoryReq? request,
-  Function(ListAssistantMemoryResp)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  var url = "/api/v2/assistant/memory";
-  if (request != null) {
-    final allowed = <String>{'target'};
-    final query = request.toJson()
-      ..removeWhere((k, v) => !allowed.contains(k) || v == null);
-    url = Uri.parse(url)
-        .replace(
-          queryParameters: query.map((k, v) => MapEntry(k, v.toString())),
-        )
-        .toString();
-  }
-  await apiGet(
-    url,
-    ok: (data) {
-      if (ok != null)
-        ok(
-          ListAssistantMemoryResp.fromJson(
-            Map<String, dynamic>.from(data as Map? ?? const {}),
-          ),
-        );
-    },
-    fail: fail,
-    eventually: eventually,
-  );
-}
+Future<RemoveAssistantMemoryResp> removeAssistantMemory(
+  Object id, {
+  required num version,
+  String? requestId,
+}) => apiRequest(
+  'DELETE',
+  "/api/v2/assistant/memory/${Uri.encodeComponent(id.toString())}",
+  RemoveAssistantMemoryResp.fromJson,
+  data: const {},
+  query: {'version': version, 'requestId': requestId},
+);
 
-Future addAssistantMemory(
-  AddAssistantMemoryReq request, {
-  Function(AddAssistantMemoryResp)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  final url = "/api/v2/assistant/memory";
-  await apiPost(
-    url,
-    request,
-    ok: (data) {
-      if (ok != null)
-        ok(
-          AddAssistantMemoryResp.fromJson(
-            Map<String, dynamic>.from(data as Map? ?? const {}),
-          ),
-        );
-    },
-    fail: fail,
-    eventually: eventually,
-  );
-}
+Future<BatchAssistantMemoryResp> batchAssistantMemory(
+  BatchAssistantMemoryReq request,
+) => apiRequest(
+  'POST',
+  "/api/v2/assistant/memory/batch",
+  BatchAssistantMemoryResp.fromJson,
+  data: request,
+);
 
-Future replaceAssistantMemory(
+Future<UndoAssistantMemoryChangeResp> undoAssistantMemoryChange(
   Object id,
-  ReplaceAssistantMemoryReq request, {
-  Function(ReplaceAssistantMemoryResp)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  final url = "/api/v2/assistant/memory/${Uri.encodeComponent(id.toString())}";
-  await apiPatch(
-    url,
-    request,
-    ok: (data) {
-      if (ok != null)
-        ok(
-          ReplaceAssistantMemoryResp.fromJson(
-            Map<String, dynamic>.from(data as Map? ?? const {}),
-          ),
-        );
-    },
-    fail: fail,
-    eventually: eventually,
-  );
-}
+) => apiRequest(
+  'POST',
+  "/api/v2/assistant/memory/changes/${Uri.encodeComponent(id.toString())}/undo",
+  UndoAssistantMemoryChangeResp.fromJson,
+  data: const {},
+);
 
-Future removeAssistantMemory(
-  Object id,
-  RemoveAssistantMemoryReq request, {
-  Function(RemoveAssistantMemoryResp)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  final url = "/api/v2/assistant/memory/${Uri.encodeComponent(id.toString())}";
-  await apiDelete(
-    url,
-    request,
-    ok: (data) {
-      if (ok != null)
-        ok(
-          RemoveAssistantMemoryResp.fromJson(
-            Map<String, dynamic>.from(data as Map? ?? const {}),
-          ),
-        );
-    },
-    fail: fail,
-    eventually: eventually,
-  );
-}
+Future<AssistantRecommendFeedbackResp> submitAssistantRecommendFeedback(
+  AssistantRecommendFeedbackReq request,
+) => apiRequest(
+  'POST',
+  "/api/v2/assistant/recommend/feedback",
+  AssistantRecommendFeedbackResp.fromJson,
+  data: request,
+);
 
-Future batchAssistantMemory(
-  BatchAssistantMemoryReq request, {
-  Function(BatchAssistantMemoryResp)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  final url = "/api/v2/assistant/memory/batch";
-  await apiPost(
-    url,
-    request,
-    ok: (data) {
-      if (ok != null)
-        ok(
-          BatchAssistantMemoryResp.fromJson(
-            Map<String, dynamic>.from(data as Map? ?? const {}),
-          ),
-        );
-    },
-    fail: fail,
-    eventually: eventually,
-  );
-}
+Future<GetPersonalizationPreferenceResp> getPersonalizationPreference() =>
+    apiRequest(
+      'GET',
+      "/api/v2/me/personalization",
+      GetPersonalizationPreferenceResp.fromJson,
+    );
 
-Future undoAssistantMemoryChange(
-  Object id,
-  UndoAssistantMemoryChangeReq request, {
-  Function(UndoAssistantMemoryChangeResp)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  final url =
-      "/api/v2/assistant/memory/changes/${Uri.encodeComponent(id.toString())}/undo";
-  await apiPost(
-    url,
-    request,
-    ok: (data) {
-      if (ok != null)
-        ok(
-          UndoAssistantMemoryChangeResp.fromJson(
-            Map<String, dynamic>.from(data as Map? ?? const {}),
-          ),
-        );
-    },
-    fail: fail,
-    eventually: eventually,
-  );
-}
+Future<SetPersonalizationPreferenceResp> setPersonalizationPreference(
+  SetPersonalizationPreferenceReq request,
+) => apiRequest(
+  'PUT',
+  "/api/v2/me/personalization",
+  SetPersonalizationPreferenceResp.fromJson,
+  data: request,
+);
 
-Future submitAssistantRecommendFeedback(
-  AssistantRecommendFeedbackReq request, {
-  Function(AssistantRecommendFeedbackResp)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  final url = "/api/v2/assistant/recommend/feedback";
-  await apiPost(
-    url,
-    request,
-    ok: (data) {
-      if (ok != null)
-        ok(
-          AssistantRecommendFeedbackResp.fromJson(
-            Map<String, dynamic>.from(data as Map? ?? const {}),
-          ),
-        );
-    },
-    fail: fail,
-    eventually: eventually,
-  );
-}
+Future<AdvertiserResp> getMyAdvertiser() =>
+    apiRequest('GET', "/api/v2/ads/advertiser", AdvertiserResp.fromJson);
 
-Future getPersonalizationPreference({
-  Function(GetPersonalizationPreferenceResp)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  final url = "/api/v2/me/personalization";
-  await apiGet(
-    url,
-    ok: (data) {
-      if (ok != null)
-        ok(
-          GetPersonalizationPreferenceResp.fromJson(
-            Map<String, dynamic>.from(data as Map? ?? const {}),
-          ),
-        );
-    },
-    fail: fail,
-    eventually: eventually,
-  );
-}
+Future<AdvertiserResp> applyAdvertiser(ApplyAdvertiserReq request) =>
+    apiRequest(
+      'PUT',
+      "/api/v2/ads/advertiser",
+      AdvertiserResp.fromJson,
+      data: request,
+    );
 
-Future setPersonalizationPreference(
-  SetPersonalizationPreferenceReq request, {
-  Function(SetPersonalizationPreferenceResp)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  final url = "/api/v2/me/personalization";
-  await apiPut(
-    url,
-    request,
-    ok: (data) {
-      if (ok != null)
-        ok(
-          SetPersonalizationPreferenceResp.fromJson(
-            Map<String, dynamic>.from(data as Map? ?? const {}),
-          ),
-        );
-    },
-    fail: fail,
-    eventually: eventually,
-  );
-}
-
-Future getMyAdvertiser({
-  Function(AdvertiserResp)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  final url = "/api/v2/ads/advertiser";
-  await apiGet(
-    url,
-    ok: (data) {
-      if (ok != null)
-        ok(
-          AdvertiserResp.fromJson(
-            Map<String, dynamic>.from(data as Map? ?? const {}),
-          ),
-        );
-    },
-    fail: fail,
-    eventually: eventually,
-  );
-}
-
-Future applyAdvertiser(
-  ApplyAdvertiserReq request, {
-  Function(AdvertiserResp)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  final url = "/api/v2/ads/advertiser";
-  await apiPut(
-    url,
-    request,
-    ok: (data) {
-      if (ok != null)
-        ok(
-          AdvertiserResp.fromJson(
-            Map<String, dynamic>.from(data as Map? ?? const {}),
-          ),
-        );
-    },
-    fail: fail,
-    eventually: eventually,
-  );
-}
-
-Future addAdQualification(
-  AddQualificationReq request, {
-  Function(AdvertiserResp)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  final url = "/api/v2/ads/advertiser/qualifications";
-  await apiPost(
-    url,
-    request,
-    ok: (data) {
-      if (ok != null)
-        ok(
-          AdvertiserResp.fromJson(
-            Map<String, dynamic>.from(data as Map? ?? const {}),
-          ),
-        );
-    },
-    fail: fail,
-    eventually: eventually,
-  );
-}
+Future<AdvertiserResp> addAdQualification(AddQualificationReq request) =>
+    apiRequest(
+      'POST',
+      "/api/v2/ads/advertiser/qualifications",
+      AdvertiserResp.fromJson,
+      data: request,
+    );
 
 String uploadAdAssetPath(Object kind) =>
     "/api/v2/ads/assets/${Uri.encodeComponent(kind.toString())}";
 
-Future getAdAsset(
-  Object assetId, {
-  Function(AdAssetContentResp)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  final url = "/api/v2/ads/assets/${Uri.encodeComponent(assetId.toString())}";
-  await apiGet(
-    url,
-    ok: (data) {
-      if (ok != null)
-        ok(
-          AdAssetContentResp.fromJson(
-            Map<String, dynamic>.from(data as Map? ?? const {}),
-          ),
-        );
-    },
-    fail: fail,
-    eventually: eventually,
-  );
-}
+Future<AdAssetContentResp> getAdAsset(Object assetId) => apiRequest(
+  'GET',
+  "/api/v2/ads/assets/${Uri.encodeComponent(assetId.toString())}",
+  AdAssetContentResp.fromJson,
+);
 
-Future listAdPolicies({
-  Function(ListAdPoliciesResp)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  final url = "/api/v2/ads/policies";
-  await apiGet(
-    url,
-    ok: (data) {
-      if (ok != null)
-        ok(
-          ListAdPoliciesResp.fromJson(
-            Map<String, dynamic>.from(data as Map? ?? const {}),
-          ),
-        );
-    },
-    fail: fail,
-    eventually: eventually,
-  );
-}
+Future<ListAdPoliciesResp> listAdPolicies() =>
+    apiRequest('GET', "/api/v2/ads/policies", ListAdPoliciesResp.fromJson);
 
-Future listAds({
-  ListAdsReq? request,
-  Function(ListAdsResp)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  var url = "/api/v2/ads";
-  if (request != null) {
-    final allowed = <String>{'cursor', 'pageSize'};
-    final query = request.toJson()
-      ..removeWhere((k, v) => !allowed.contains(k) || v == null);
-    url = Uri.parse(url)
-        .replace(
-          queryParameters: query.map((k, v) => MapEntry(k, v.toString())),
-        )
-        .toString();
-  }
-  await apiGet(
-    url,
-    ok: (data) {
-      if (ok != null)
-        ok(
-          ListAdsResp.fromJson(
-            Map<String, dynamic>.from(data as Map? ?? const {}),
-          ),
-        );
-    },
-    fail: fail,
-    eventually: eventually,
-  );
-}
+Future<ListAdsResp> listAds({String? cursor, num? pageSize}) => apiRequest(
+  'GET',
+  "/api/v2/ads",
+  ListAdsResp.fromJson,
+  query: {'cursor': cursor, 'pageSize': pageSize},
+);
 
-Future createAd(
-  CreateAdReq request, {
-  Function(AdResp)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  final url = "/api/v2/ads";
-  await apiPost(
-    url,
-    request,
-    ok: (data) {
-      if (ok != null)
-        ok(
-          AdResp.fromJson(Map<String, dynamic>.from(data as Map? ?? const {})),
-        );
-    },
-    fail: fail,
-    eventually: eventually,
-  );
-}
+Future<AdResp> createAd(CreateAdReq request) =>
+    apiRequest('POST', "/api/v2/ads", AdResp.fromJson, data: request);
 
-Future getAd(
-  Object adId, {
-  Function(AdResp)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  final url = "/api/v2/ads/${Uri.encodeComponent(adId.toString())}";
-  await apiGet(
-    url,
-    ok: (data) {
-      if (ok != null)
-        ok(
-          AdResp.fromJson(Map<String, dynamic>.from(data as Map? ?? const {})),
-        );
-    },
-    fail: fail,
-    eventually: eventually,
-  );
-}
+Future<AdResp> getAd(Object adId) => apiRequest(
+  'GET',
+  "/api/v2/ads/${Uri.encodeComponent(adId.toString())}",
+  AdResp.fromJson,
+);
 
-Future updateAd(
-  Object adId,
-  UpdateAdReq request, {
-  Function(AdResp)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  final url = "/api/v2/ads/${Uri.encodeComponent(adId.toString())}";
-  await apiPut(
-    url,
-    request,
-    ok: (data) {
-      if (ok != null)
-        ok(
-          AdResp.fromJson(Map<String, dynamic>.from(data as Map? ?? const {})),
-        );
-    },
-    fail: fail,
-    eventually: eventually,
-  );
-}
+Future<AdResp> updateAd(Object adId, UpdateAdReq request) => apiRequest(
+  'PUT',
+  "/api/v2/ads/${Uri.encodeComponent(adId.toString())}",
+  AdResp.fromJson,
+  data: request,
+);
 
-Future hideAd(
-  Object adId,
-  HideAdReq request, {
-  Function(AdActionResp)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  final url = "/api/v2/ads/${Uri.encodeComponent(adId.toString())}/hide";
-  await apiPost(
-    url,
-    request,
-    ok: (data) {
-      if (ok != null)
-        ok(
-          AdActionResp.fromJson(
-            Map<String, dynamic>.from(data as Map? ?? const {}),
-          ),
-        );
-    },
-    fail: fail,
-    eventually: eventually,
-  );
-}
+Future<AdActionResp> hideAd(Object adId, HideAdReq request) => apiRequest(
+  'POST',
+  "/api/v2/ads/${Uri.encodeComponent(adId.toString())}/hide",
+  AdActionResp.fromJson,
+  data: request,
+);
 
-Future reportAd(
-  Object adId,
-  ReportAdReq request, {
-  Function(ReportAdResp)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  final url = "/api/v2/ads/${Uri.encodeComponent(adId.toString())}/report";
-  await apiPost(
-    url,
-    request,
-    ok: (data) {
-      if (ok != null)
-        ok(
-          ReportAdResp.fromJson(
-            Map<String, dynamic>.from(data as Map? ?? const {}),
-          ),
-        );
-    },
-    fail: fail,
-    eventually: eventually,
-  );
-}
+Future<ReportAdResp> reportAd(Object adId, ReportAdReq request) => apiRequest(
+  'POST',
+  "/api/v2/ads/${Uri.encodeComponent(adId.toString())}/report",
+  ReportAdResp.fromJson,
+  data: request,
+);
 
-Future appealAd(
-  Object adId,
-  AppealAdReq request, {
-  Function(AdResp)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  final url = "/api/v2/ads/${Uri.encodeComponent(adId.toString())}/appeal";
-  await apiPost(
-    url,
-    request,
-    ok: (data) {
-      if (ok != null)
-        ok(
-          AdResp.fromJson(Map<String, dynamic>.from(data as Map? ?? const {})),
-        );
-    },
-    fail: fail,
-    eventually: eventually,
-  );
-}
+Future<AdResp> appealAd(Object adId, AppealAdReq request) => apiRequest(
+  'POST',
+  "/api/v2/ads/${Uri.encodeComponent(adId.toString())}/appeal",
+  AdResp.fromJson,
+  data: request,
+);
 
-Future getReviewerProfile({
-  Function(ReviewerProfileResp)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  final url = "/api/v2/review/me";
-  await apiGet(
-    url,
-    ok: (data) {
-      if (ok != null)
-        ok(
-          ReviewerProfileResp.fromJson(
-            Map<String, dynamic>.from(data as Map? ?? const {}),
-          ),
-        );
-    },
-    fail: fail,
-    eventually: eventually,
-  );
-}
+Future<ReviewerProfileResp> getReviewerProfile() =>
+    apiRequest('GET', "/api/v2/review/me", ReviewerProfileResp.fromJson);
 
-Future getReviewQueue({
-  Function(ReviewQueueResp)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  final url = "/api/v2/review/queue";
-  await apiGet(
-    url,
-    ok: (data) {
-      if (ok != null)
-        ok(
-          ReviewQueueResp.fromJson(
-            Map<String, dynamic>.from(data as Map? ?? const {}),
-          ),
-        );
-    },
-    fail: fail,
-    eventually: eventually,
-  );
-}
+Future<ReviewQueueResp> getReviewQueue() =>
+    apiRequest('GET', "/api/v2/review/queue", ReviewQueueResp.fromJson);
 
-Future claimReviewTask(
-  ClaimReviewTaskReq request, {
-  Function(ReviewTaskResp)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  final url = "/api/v2/review/tasks/claim";
-  await apiPost(
-    url,
-    request,
-    ok: (data) {
-      if (ok != null)
-        ok(
-          ReviewTaskResp.fromJson(
-            Map<String, dynamic>.from(data as Map? ?? const {}),
-          ),
-        );
-    },
-    fail: fail,
-    eventually: eventually,
-  );
-}
+Future<ReviewTaskResp> claimReviewTask(ClaimReviewTaskReq request) =>
+    apiRequest(
+      'POST',
+      "/api/v2/review/tasks/claim",
+      ReviewTaskResp.fromJson,
+      data: request,
+    );
 
-Future getReviewTask(
-  Object taskId, {
-  Function(ReviewTaskResp)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  final url = "/api/v2/review/tasks/${Uri.encodeComponent(taskId.toString())}";
-  await apiGet(
-    url,
-    ok: (data) {
-      if (ok != null)
-        ok(
-          ReviewTaskResp.fromJson(
-            Map<String, dynamic>.from(data as Map? ?? const {}),
-          ),
-        );
-    },
-    fail: fail,
-    eventually: eventually,
-  );
-}
+Future<ReviewTaskResp> getReviewTask(Object taskId) => apiRequest(
+  'GET',
+  "/api/v2/review/tasks/${Uri.encodeComponent(taskId.toString())}",
+  ReviewTaskResp.fromJson,
+);
 
-Future renewReviewTask(
+Future<ReviewTaskResp> renewReviewTask(Object taskId, ReviewLeaseReq request) =>
+    apiRequest(
+      'POST',
+      "/api/v2/review/tasks/${Uri.encodeComponent(taskId.toString())}/renew",
+      ReviewTaskResp.fromJson,
+      data: request,
+    );
+
+Future<ReviewActionResp> releaseReviewTask(
   Object taskId,
-  ReviewLeaseReq request, {
-  Function(ReviewTaskResp)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  final url =
-      "/api/v2/review/tasks/${Uri.encodeComponent(taskId.toString())}/renew";
-  await apiPost(
-    url,
-    request,
-    ok: (data) {
-      if (ok != null)
-        ok(
-          ReviewTaskResp.fromJson(
-            Map<String, dynamic>.from(data as Map? ?? const {}),
-          ),
-        );
-    },
-    fail: fail,
-    eventually: eventually,
-  );
-}
+  ReviewLeaseReq request,
+) => apiRequest(
+  'POST',
+  "/api/v2/review/tasks/${Uri.encodeComponent(taskId.toString())}/release",
+  ReviewActionResp.fromJson,
+  data: request,
+);
 
-Future releaseReviewTask(
+Future<ReviewDecisionResp> submitReviewDecision(
   Object taskId,
-  ReviewLeaseReq request, {
-  Function(ReviewActionResp)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  final url =
-      "/api/v2/review/tasks/${Uri.encodeComponent(taskId.toString())}/release";
-  await apiPost(
-    url,
-    request,
-    ok: (data) {
-      if (ok != null)
-        ok(
-          ReviewActionResp.fromJson(
-            Map<String, dynamic>.from(data as Map? ?? const {}),
-          ),
-        );
-    },
-    fail: fail,
-    eventually: eventually,
-  );
-}
+  SubmitReviewDecisionReq request,
+) => apiRequest(
+  'POST',
+  "/api/v2/review/tasks/${Uri.encodeComponent(taskId.toString())}/decision",
+  ReviewDecisionResp.fromJson,
+  data: request,
+);
 
-Future submitReviewDecision(
+Future<AdAssetContentResp> getReviewEvidenceMedia(
   Object taskId,
-  SubmitReviewDecisionReq request, {
-  Function(ReviewDecisionResp)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  final url =
-      "/api/v2/review/tasks/${Uri.encodeComponent(taskId.toString())}/decision";
-  await apiPost(
-    url,
-    request,
-    ok: (data) {
-      if (ok != null)
-        ok(
-          ReviewDecisionResp.fromJson(
-            Map<String, dynamic>.from(data as Map? ?? const {}),
-          ),
-        );
-    },
-    fail: fail,
-    eventually: eventually,
-  );
-}
+  Object mediaId,
+) => apiRequest(
+  'GET',
+  "/api/v2/review/tasks/${Uri.encodeComponent(taskId.toString())}/media/${Uri.encodeComponent(mediaId.toString())}",
+  AdAssetContentResp.fromJson,
+);
 
-Future getReviewEvidenceMedia(
-  Object taskId,
-  Object mediaId, {
-  Function(AdAssetContentResp)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  final url =
-      "/api/v2/review/tasks/${Uri.encodeComponent(taskId.toString())}/media/${Uri.encodeComponent(mediaId.toString())}";
-  await apiGet(
-    url,
-    ok: (data) {
-      if (ok != null)
-        ok(
-          AdAssetContentResp.fromJson(
-            Map<String, dynamic>.from(data as Map? ?? const {}),
-          ),
-        );
-    },
-    fail: fail,
-    eventually: eventually,
-  );
-}
+Future<ListReviewSeedsResp> listReviewSeeds({String? status, num? limit}) =>
+    apiRequest(
+      'GET',
+      "/api/v2/review/seeds",
+      ListReviewSeedsResp.fromJson,
+      query: {'status': status, 'limit': limit},
+    );
 
-Future listReviewSeeds({
-  ListReviewSeedsReq? request,
-  Function(ListReviewSeedsResp)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  var url = "/api/v2/review/seeds";
-  if (request != null) {
-    final allowed = <String>{'status', 'limit'};
-    final query = request.toJson()
-      ..removeWhere((k, v) => !allowed.contains(k) || v == null);
-    url = Uri.parse(url)
-        .replace(
-          queryParameters: query.map((k, v) => MapEntry(k, v.toString())),
-        )
-        .toString();
-  }
-  await apiGet(
-    url,
-    ok: (data) {
-      if (ok != null)
-        ok(
-          ListReviewSeedsResp.fromJson(
-            Map<String, dynamic>.from(data as Map? ?? const {}),
-          ),
-        );
-    },
-    fail: fail,
-    eventually: eventually,
-  );
-}
+Future<ReviewSeedResp> confirmReviewSeed(Object seedId) => apiRequest(
+  'POST',
+  "/api/v2/review/seeds/${Uri.encodeComponent(seedId.toString())}/confirm",
+  ReviewSeedResp.fromJson,
+  data: const {},
+);
 
-Future confirmReviewSeed(
-  Object seedId,
-  ReviewSeedActionReq request, {
-  Function(ReviewSeedResp)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  final url =
-      "/api/v2/review/seeds/${Uri.encodeComponent(seedId.toString())}/confirm";
-  await apiPost(
-    url,
-    request,
-    ok: (data) {
-      if (ok != null)
-        ok(
-          ReviewSeedResp.fromJson(
-            Map<String, dynamic>.from(data as Map? ?? const {}),
-          ),
-        );
-    },
-    fail: fail,
-    eventually: eventually,
-  );
-}
-
-Future retireReviewSeed(
-  Object seedId,
-  ReviewSeedActionReq request, {
-  Function(ReviewSeedResp)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  final url =
-      "/api/v2/review/seeds/${Uri.encodeComponent(seedId.toString())}/retire";
-  await apiPost(
-    url,
-    request,
-    ok: (data) {
-      if (ok != null)
-        ok(
-          ReviewSeedResp.fromJson(
-            Map<String, dynamic>.from(data as Map? ?? const {}),
-          ),
-        );
-    },
-    fail: fail,
-    eventually: eventually,
-  );
-}
+Future<ReviewSeedResp> retireReviewSeed(Object seedId) => apiRequest(
+  'POST',
+  "/api/v2/review/seeds/${Uri.encodeComponent(seedId.toString())}/retire",
+  ReviewSeedResp.fromJson,
+  data: const {},
+);

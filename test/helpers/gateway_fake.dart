@@ -4,7 +4,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:xiaobaihe_app/core/api/json_int64.dart';
 
-/// 记录请求并按脚本应答的假网关传输层，供走 SDK apiCall 的仓储测试复用。
+/// 记录请求并按脚本应答的假网关传输层，供走 SDK 的仓储测试复用。
 class ScriptedGatewayClient extends http.BaseClient {
   ScriptedGatewayClient(this._handler);
 

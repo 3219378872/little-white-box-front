@@ -4,11 +4,15 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:xiaobaihe_app/core/api/api_adapter.dart';
 import 'package:xiaobaihe_app/core/api/api_exceptions.dart';
 import 'package:xiaobaihe_app/core/auth/session_tokens.dart';
 import 'package:xiaobaihe_app/sdk/api/api.dart';
 import 'package:xiaobaihe_app/sdk/vars/kv.dart';
+
+import '../../helpers/gateway_fake.dart';
+
+Future<Map<String, dynamic>> _get(String path) =>
+    apiRequest('GET', path, (data) => data);
 
 void main() {
   setUp(() {
@@ -24,13 +28,13 @@ void main() {
     var protectedCalls = 0;
     var refreshCalls = 0;
     final authHeaders = <String?>[];
-    final client = _ScriptedClient((request) async {
+    final client = ScriptedGatewayClient((request) async {
       if (request.url.path.endsWith('/api/v1/auth/refresh')) {
         refreshCalls++;
         final body =
             jsonDecode((request as http.Request).body) as Map<String, dynamic>;
         expect(body['refreshToken'], 'refresh-1');
-        return _jsonResponse({
+        return jsonResponse({
           'token': 'access-2',
           'refreshToken': 'refresh-2',
         }, 200);
@@ -38,23 +42,17 @@ void main() {
       protectedCalls++;
       authHeaders.add(request.headers['Authorization']);
       if (protectedCalls == 1) {
-        return _jsonResponse({'code': 1004, 'message': 'token 已过期'}, 401);
+        return jsonResponse({'code': 1004, 'message': 'token 已过期'}, 401);
       }
-      return _jsonResponse({'items': <Object>[]}, 200);
+      return jsonResponse({'items': <Object>[]}, 200);
     });
     setApiClient(client);
     await setTokens(
       buildStoredTokens(accessToken: 'access-1', refreshToken: 'refresh-1'),
     );
 
-    Object? okPayload;
-    await apiGet(
-      '/api/v1/posts',
-      ok: (data) => okPayload = data,
-      fail: (error) => fail('unexpected failure: $error'),
-    );
-
-    expect(okPayload, isNotNull);
+    final payload = await _get('/api/v1/posts');
+    expect(payload['items'], isEmpty);
     expect(protectedCalls, 2);
     expect(refreshCalls, 1);
     expect(authHeaders, ['Bearer access-1', 'Bearer access-2']);
@@ -68,11 +66,11 @@ void main() {
     final refreshGate = Completer<void>();
     var protectedCalls = 0;
     var refreshCalls = 0;
-    final client = _ScriptedClient((request) async {
+    final client = ScriptedGatewayClient((request) async {
       if (request.url.path.endsWith('/api/v1/auth/refresh')) {
         refreshCalls++;
         await refreshGate.future;
-        return _jsonResponse({
+        return jsonResponse({
           'token': 'access-2',
           'refreshToken': 'refresh-2',
         }, 200);
@@ -80,17 +78,17 @@ void main() {
       protectedCalls++;
       // 换发完成前的请求一律 401，完成后的重试放行，验证两个请求都重试成功。
       if (refreshCalls == 0) {
-        return _jsonResponse({'code': 1005, 'message': '无效令牌'}, 401);
+        return jsonResponse({'code': 1005, 'message': '无效令牌'}, 401);
       }
-      return _jsonResponse({'ok': true}, 200);
+      return jsonResponse({'ok': true}, 200);
     });
     setApiClient(client);
     await setTokens(
       buildStoredTokens(accessToken: 'access-1', refreshToken: 'refresh-1'),
     );
 
-    final first = apiGet('/api/v1/a', ok: (_) {}, fail: (_) {});
-    final second = apiGet('/api/v1/b', ok: (_) {}, fail: (_) {});
+    final first = _get('/api/v1/a');
+    final second = _get('/api/v1/b');
     await Future<void>.delayed(Duration.zero);
     refreshGate.complete();
     await Future.wait([first, second]);
@@ -108,26 +106,22 @@ void main() {
       sessionInvalidated = true;
     };
     var refreshCalls = 0;
-    final client = _ScriptedClient((request) async {
+    final client = ScriptedGatewayClient((request) async {
       if (request.url.path.endsWith('/api/v1/auth/refresh')) {
         refreshCalls++;
-        return _jsonResponse({'code': 1005, 'message': '登录状态无效'}, 401);
+        return jsonResponse({'code': 1005, 'message': '登录状态无效'}, 401);
       }
-      return _jsonResponse({'code': 1006, 'message': '请先登录'}, 401);
+      return jsonResponse({'code': 1006, 'message': '请先登录'}, 401);
     });
     setApiClient(client);
     await setTokens(
       buildStoredTokens(accessToken: 'access-1', refreshToken: 'refresh-1'),
     );
 
-    String? failure;
-    await apiGet(
-      '/api/v1/posts',
-      ok: (data) => fail('unexpected success: $data'),
-      fail: (error) => failure = error,
+    await expectLater(
+      _get('/api/v1/posts'),
+      throwsA(isA<ApiException>().having((e) => e.code, 'code', 1006)),
     );
-
-    expect(failure, isNotNull);
     expect(refreshCalls, 1);
     expect(sessionInvalidated, isTrue);
     expect(await getTokens(), isNull);
@@ -137,26 +131,22 @@ void main() {
     var refreshCalls = 0;
     var sessionInvalidated = false;
     onSessionInvalid = (_) async => sessionInvalidated = true;
-    final client = _ScriptedClient((request) async {
+    final client = ScriptedGatewayClient((request) async {
       if (request.url.path.endsWith('/api/v1/auth/refresh')) {
         refreshCalls++;
-        return _jsonResponse({}, 200);
+        return jsonResponse({}, 200);
       }
-      return _jsonResponse({'code': 1004, 'message': 'token 已过期'}, 401);
+      return jsonResponse({'code': 1004, 'message': 'token 已过期'}, 401);
     });
     setApiClient(client);
     await setTokens(
       buildStoredTokens(accessToken: 'access-1', refreshToken: ''),
     );
 
-    String? failure;
-    await apiGet(
-      '/api/v1/posts',
-      ok: (data) => fail('unexpected success: $data'),
-      fail: (error) => failure = error,
+    await expectLater(
+      _get('/api/v1/posts'),
+      throwsA(isA<ApiException>().having((e) => e.code, 'code', 1004)),
     );
-
-    expect(failure, isNotNull);
     expect(refreshCalls, 0);
     expect(sessionInvalidated, isTrue);
     expect(await getTokens(), isNull);
@@ -164,27 +154,27 @@ void main() {
 
   test('非认证错误不触发换发', () async {
     var refreshCalls = 0;
-    final client = _ScriptedClient((request) async {
+    final client = ScriptedGatewayClient((request) async {
       if (request.url.path.endsWith('/api/v1/auth/refresh')) {
         refreshCalls++;
-        return _jsonResponse({}, 200);
+        return jsonResponse({}, 200);
       }
-      return _jsonResponse({'code': 1003, 'message': '密码错误'}, 401);
+      return jsonResponse({'code': 1003, 'message': '密码错误'}, 401);
     });
     setApiClient(client);
     await setTokens(
       buildStoredTokens(accessToken: 'access-1', refreshToken: 'refresh-1'),
     );
 
-    String? failure;
-    await apiPost(
-      '/api/v1/auth/login',
-      {'username': 'a', 'password': 'b', 'loginType': 1},
-      ok: (data) => fail('unexpected success: $data'),
-      fail: (error) => failure = error,
+    await expectLater(
+      apiRequest(
+        'POST',
+        '/api/v1/auth/login',
+        (data) => data,
+        data: {'username': 'a', 'password': 'b', 'loginType': 1},
+      ),
+      throwsA(isA<ApiException>().having((e) => e.code, 'code', 1003)),
     );
-
-    expect(failure, isNotNull);
     expect(refreshCalls, 0);
   });
 
@@ -193,7 +183,7 @@ void main() {
     onSessionInvalid = (_) async {
       sessionInvalidated = true;
     };
-    final client = _ScriptedClient((request) async {
+    final client = ScriptedGatewayClient((request) async {
       throw http.ClientException('network down', request.url);
     });
     setApiClient(client);
@@ -201,14 +191,16 @@ void main() {
       buildStoredTokens(accessToken: 'access-1', refreshToken: 'refresh-1'),
     );
 
-    String? failure;
-    await apiGet(
-      '/api/v1/posts',
-      ok: (data) => fail('unexpected success: $data'),
-      fail: (error) => failure = error,
+    await expectLater(
+      _get('/api/v1/posts'),
+      throwsA(
+        isA<ApiException>().having(
+          (e) => e.message,
+          'message',
+          networkErrorMessage,
+        ),
+      ),
     );
-
-    expect(failure, isNotNull);
     expect(sessionInvalidated, isFalse);
     final stored = await getTokens();
     expect(stored?.accessToken, 'access-1');
@@ -217,9 +209,9 @@ void main() {
   test('调用方缓存的 Authorization 不会盖掉换发后的重试', () async {
     var protectedCalls = 0;
     final authHeaders = <String?>[];
-    final client = _ScriptedClient((request) async {
+    final client = ScriptedGatewayClient((request) async {
       if (request.url.path.endsWith('/api/v1/auth/refresh')) {
-        return _jsonResponse({
+        return jsonResponse({
           'token': 'access-2',
           'refreshToken': 'refresh-2',
         }, 200);
@@ -227,20 +219,20 @@ void main() {
       protectedCalls++;
       authHeaders.add(request.headers['Authorization']);
       if (protectedCalls == 1) {
-        return _jsonResponse({'code': 1004, 'message': 'token 已过期'}, 401);
+        return jsonResponse({'code': 1004, 'message': 'token 已过期'}, 401);
       }
-      return _jsonResponse({'items': <Object>[]}, 200);
+      return jsonResponse({'items': <Object>[]}, 200);
     });
     setApiClient(client);
     await setTokens(
       buildStoredTokens(accessToken: 'access-1', refreshToken: 'refresh-1'),
     );
 
-    await apiGet(
+    await apiRequest(
+      'GET',
       '/api/v1/posts',
+      (data) => data,
       header: {'Authorization': 'Bearer access-1'},
-      ok: (_) {},
-      fail: (error) => fail('unexpected failure: $error'),
     );
 
     expect(protectedCalls, 2);
@@ -252,11 +244,11 @@ void main() {
     onSessionInvalid = (_) async {
       sessionInvalidated = true;
     };
-    final client = _ScriptedClient((request) async {
+    final client = ScriptedGatewayClient((request) async {
       if (request.url.path.endsWith('/api/v1/auth/refresh')) {
         throw http.ClientException('network down', request.url);
       }
-      return _jsonResponse({'code': 1004, 'message': 'token 已过期'}, 401);
+      return jsonResponse({'code': 1004, 'message': 'token 已过期'}, 401);
     });
     setApiClient(client);
     await setTokens(
@@ -264,10 +256,7 @@ void main() {
     );
 
     try {
-      await apiCall<Map<String, dynamic>>(
-        (ok, fail, eventually) =>
-            apiGet('/api/v1/posts', ok: ok, fail: fail, eventually: eventually),
-      );
+      await _get('/api/v1/posts');
       fail('should have thrown');
     } on ApiException catch (e) {
       expect(e.isAuthError, isFalse);
@@ -284,21 +273,27 @@ void main() {
     onSessionInvalid = (_) async {
       sessionInvalidated = true;
     };
-    final client = _ScriptedClient((request) async {
+    final client = ScriptedGatewayClient((request) async {
       if (request.url.path.endsWith('/api/v1/auth/refresh')) {
-        return _jsonResponse({'code': 6, 'message': '服务不可用'}, 503);
+        return jsonResponse({'code': 6, 'message': '服务不可用'}, 503);
       }
-      return _jsonResponse({'code': 1004, 'message': 'token 已过期'}, 401);
+      return jsonResponse({'code': 1004, 'message': 'token 已过期'}, 401);
     });
     setApiClient(client);
     await setTokens(
       buildStoredTokens(accessToken: 'access-1', refreshToken: 'refresh-1'),
     );
 
-    String? failure;
-    await apiGet('/api/v1/posts', fail: (error) => failure = error);
-
-    expect(failure, contains('会话刷新失败'));
+    await expectLater(
+      _get('/api/v1/posts'),
+      throwsA(
+        isA<ApiException>().having(
+          (e) => e.message,
+          'message',
+          contains('会话刷新失败'),
+        ),
+      ),
+    );
     expect(sessionInvalidated, isFalse);
     expect((await getTokens())?.refreshToken, 'refresh-1');
   });
@@ -307,20 +302,20 @@ void main() {
     final oldRefreshStarted = Completer<void>();
     final releaseOldRefresh = Completer<void>();
     var refreshCalls = 0;
-    final client = _ScriptedClient((request) async {
+    final client = ScriptedGatewayClient((request) async {
       final body =
           jsonDecode((request as http.Request).body) as Map<String, dynamic>;
       refreshCalls++;
       if (body['refreshToken'] == 'refresh-a') {
         oldRefreshStarted.complete();
         await releaseOldRefresh.future;
-        return _jsonResponse({
+        return jsonResponse({
           'token': 'access-a2',
           'refreshToken': 'refresh-a2',
         }, 200);
       }
       expect(body['refreshToken'], 'refresh-b');
-      return _jsonResponse({
+      return jsonResponse({
         'token': 'access-b2',
         'refreshToken': 'refresh-b2',
       }, 200);
@@ -354,22 +349,19 @@ void main() {
   test('账号切换后旧请求的迟到 401 不能清除新会话', () async {
     final requestStarted = Completer<void>();
     final releaseResponse = Completer<void>();
-    final client = _ScriptedClient((request) async {
+    final client = ScriptedGatewayClient((request) async {
       requestStarted.complete();
       await releaseResponse.future;
-      return _jsonResponse({'code': 1004, 'message': 'token expired'}, 401);
+      return jsonResponse({'code': 1004, 'message': 'token expired'}, 401);
     });
     setApiClient(client);
     await setTokens(
       buildStoredTokens(accessToken: 'access-a', refreshToken: ''),
     );
 
-    String? failure;
-    final oldRequest = apiGet(
-      '/api/v1/protected',
-      fail: (error) {
-        failure = error;
-      },
+    final oldRequest = expectLater(
+      _get('/api/v1/protected'),
+      throwsA(isA<ApiException>().having((e) => e.code, 'code', 1004)),
     );
     await requestStarted.future;
     await setTokens(
@@ -378,28 +370,8 @@ void main() {
     releaseResponse.complete();
     await oldRequest;
 
-    expect(failure, isNotNull);
     final stored = await getTokens();
     expect(stored?.accessToken, 'access-b');
     expect(stored?.refreshToken, 'refresh-b');
   });
-}
-
-class _ScriptedClient extends http.BaseClient {
-  final Future<http.StreamedResponse> Function(http.BaseRequest request)
-  handler;
-
-  _ScriptedClient(this.handler);
-
-  @override
-  Future<http.StreamedResponse> send(http.BaseRequest request) =>
-      handler(request);
-}
-
-http.StreamedResponse _jsonResponse(Object body, int status) {
-  return http.StreamedResponse(
-    Stream.value(utf8.encode(jsonEncode(body))),
-    status,
-    headers: const {'content-type': 'application/json; charset=utf-8'},
-  );
 }

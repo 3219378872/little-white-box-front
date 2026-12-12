@@ -34,178 +34,46 @@ Map<String, dynamic> apiResponseData(dynamic decoded) {
   throw const FormatException('invalid API response data');
 }
 
-/// send request with post method
-///
-/// data: any request class that will be converted to json automatically
-/// ok: is called when request succeeds
-/// fail: is called when request fails
-/// eventually: is always called after the nearby function returns
-Future apiPost(
-  String path,
-  dynamic data, {
-  Map<String, String>? header,
-  Function(Map<String, dynamic>)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  await _apiRequest(
-    'POST',
-    path,
-    data,
-    header: header,
-    ok: ok,
-    fail: fail,
-    eventually: eventually,
-  );
-}
-
-/// send request with get method
-///
-/// ok: is called when request succeeds
-/// fail: is called when request fails
-/// eventually: is always called after the nearby function returns
-Future apiGet(
-  String path, {
-  Map<String, String>? header,
-  Function(Map<String, dynamic>)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  await _apiRequest(
-    'GET',
-    path,
-    null,
-    header: header,
-    ok: ok,
-    fail: fail,
-    eventually: eventually,
-  );
-}
-
-/// send request with put method
-Future apiPut(
-  String path,
-  dynamic data, {
-  Map<String, String>? header,
-  Function(Map<String, dynamic>)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  await _apiRequest(
-    'PUT',
-    path,
-    data,
-    header: header,
-    ok: ok,
-    fail: fail,
-    eventually: eventually,
-  );
-}
-
-/// send request with delete method
-Future apiDelete(
-  String path,
-  dynamic data, {
-  Map<String, String>? header,
-  Function(Map<String, dynamic>)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  await _apiRequest(
-    'DELETE',
-    path,
-    data,
-    header: header,
-    ok: ok,
-    fail: fail,
-    eventually: eventually,
-  );
-}
-
-/// send request with patch method
-Future apiPatch(
-  String path,
-  dynamic data, {
-  Map<String, String>? header,
-  Function(Map<String, dynamic>)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  await _apiRequest(
-    'PATCH',
-    path,
-    data,
-    header: header,
-    ok: ok,
-    fail: fail,
-    eventually: eventually,
-  );
-}
-
-Future _apiRequest(
+/// The standalone SDK uses the same typed request interface as the app.
+Future<T> apiRequest<T>(
   String method,
   String path,
-  dynamic data, {
+  T Function(Map<String, dynamic>) decode, {
+  Object? data,
+  Map<String, Object?> query = const {},
   Map<String, String>? header,
-  Function(Map<String, dynamic>)? ok,
-  Function(String)? fail,
-  Function? eventually,
 }) async {
-  var tokens = await getTokens();
-  try {
-    var strData = '';
-    if (data != null) {
-      strData = jsonEncode(data);
-    }
-    final headers = <String, String>{};
-    if (method != 'GET') {
-      headers['Content-Type'] = 'application/json; charset=utf-8';
-    }
-    if (tokens != null) {
-      headers['Authorization'] = tokens.accessToken;
-    }
-    if (header != null) {
-      headers.addAll(header);
-    }
-
-    final uri = Uri.parse(serverHost + path);
-    final rp = switch (method) {
-      'POST' => await _apiClient.post(uri, headers: headers, body: strData),
-      'PUT' => await _apiClient.put(uri, headers: headers, body: strData),
-      'DELETE' => await _apiClient.delete(uri, headers: headers, body: strData),
-      'PATCH' => await _apiClient.patch(uri, headers: headers, body: strData),
-      _ => await _apiClient.get(uri, headers: headers),
-    };
-    final body = utf8.decode(rp.bodyBytes);
-    print('${rp.statusCode} - $path');
-    print('-- request --');
-    print(strData);
-    print('-- response --');
-    print('$body \n');
-    dynamic decoded;
-    try {
-      decoded = body.isEmpty ? null : jsonDecode(body);
-    } catch (_) {
-      decoded = null;
-    }
-    if (rp.statusCode == 404) {
-      final (code, msg) = _extractError(decoded, body, 404);
-      if (fail != null) {
-        fail(jsonEncode({'code': code, 'message': msg}));
-      }
-    } else if (rp.statusCode >= 200 && rp.statusCode < 300) {
-      final data = apiResponseData(decoded);
-      if (ok != null) ok(data);
-    } else {
-      final (code, msg) = _extractError(decoded, body, rp.statusCode);
-      if (fail != null) {
-        fail(jsonEncode({'code': code, 'message': msg}));
-      }
-    }
-  } catch (e) {
-    if (fail != null) fail(e.toString());
+  final tokens = await getTokens();
+  final params = <String, String>{
+    for (final e in query.entries)
+      if (e.value != null) e.key: e.value.toString(),
+  };
+  final uri = Uri.parse(serverHost + path);
+  final request = http.Request(
+    method,
+    params.isEmpty ? uri : uri.replace(queryParameters: params),
+  );
+  if (method != 'GET') {
+    request.headers['Content-Type'] = 'application/json; charset=utf-8';
   }
-  if (eventually != null) eventually();
+  if (tokens != null) request.headers['Authorization'] = tokens.accessToken;
+  if (header != null) request.headers.addAll(header);
+  if (method != 'GET') request.body = data == null ? '' : jsonEncode(data);
+  final response = await _apiClient
+      .send(request)
+      .then(http.Response.fromStream);
+  final body = utf8.decode(response.bodyBytes);
+  dynamic decoded;
+  try {
+    decoded = body.isEmpty ? null : jsonDecode(body);
+  } on FormatException {
+    decoded = null;
+  }
+  if (response.statusCode < 200 || response.statusCode >= 300) {
+    final (code, message) = _extractError(decoded, body, response.statusCode);
+    throw FormatException(jsonEncode({'code': code, 'message': message}));
+  }
+  return decode(apiResponseData(decoded));
 }
 
 (int?, String) _extractError(dynamic decoded, String body, int statusCode) {

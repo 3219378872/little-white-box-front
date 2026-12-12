@@ -18,23 +18,15 @@ class UploadedImage {
 }
 
 /// 帖子读写的 Gateway 封装：详情走 v1，发帖/编辑/删除走 v2 生成 SDK，图片走 multipart 上传。
-///
-/// SDK 回调失败统一经 [apiCall] 转为 `ApiException`。
 class PostRepository {
   /// 读取帖子详情（`GET /api/v1/post/{id}`），含当前账号的点赞/收藏态。
   Future<GetPostResp> getPostDetail(Object postId) {
-    return apiCall<GetPostResp>(
-      (ok, fail, eventually) =>
-          gw.getPost(postId, ok: ok, fail: fail, eventually: eventually),
-    );
+    return gw.getPost(postId);
   }
 
   /// 新建帖子（`POST /api/v2/post`）；幂等键由调用方放在请求体里。
   Future<CreatePostResp> createNewPost(CreatePostReq req) {
-    return apiCall<CreatePostResp>(
-      (ok, fail, eventually) =>
-          gw.createPostV2(req, ok: ok, fail: fail, eventually: eventually),
-    );
+    return gw.createPostV2(req);
   }
 
   /// 编辑帖子（`PUT /api/v2/post/{id}`）；请求体带 `expectedRevision` 做乐观并发控制。
@@ -42,15 +34,7 @@ class PostRepository {
     Object postId,
     UpdatePostV2Req req,
   ) {
-    return apiCall<UpdatePostResp>(
-      (ok, fail, eventually) => gw.updatePostV2(
-        postId,
-        req,
-        ok: ok,
-        fail: fail,
-        eventually: eventually,
-      ),
-    );
+    return gw.updatePostV2(postId, req);
   }
 
   /// 以 multipart 协议上传单张图片，返回媒体标识和 URL。
@@ -60,7 +44,7 @@ class PostRepository {
   }) {
     // 上传到 `/api/v1/media/image`；响应缺少 url 视为格式错误。
     return apiPostMultipart<UploadedImage>(
-      path: '/api/v1/media/image',
+      path: gw.uploadImagePath,
       fieldName: 'file',
       filename: filename,
       bytes: bytes,

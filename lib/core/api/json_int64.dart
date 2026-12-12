@@ -15,6 +15,15 @@ dynamic decodeApiJson(String source) {
   return jsonDecode(quoteLargeJsonInts(source));
 }
 
+/// 代理错误页或空响应没有网关业务码，交由调用方结合 HTTP 状态判断。
+dynamic tryDecodeApiJson(String body) {
+  try {
+    return decodeApiJson(body);
+  } on FormatException {
+    return null;
+  }
+}
+
 /// 编码请求体：[jsonEncode] 后把 ID 字段里的长数字字符串还原为 JSON number；
 /// null 编码为空串（无请求体）。
 String encodeApiJson(Object? data) {

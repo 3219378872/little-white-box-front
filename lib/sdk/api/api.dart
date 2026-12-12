@@ -21,7 +21,7 @@ Future<void> Function(SessionTokenSnapshot expired)? onSessionInvalid;
 
 enum SessionRefreshResult { refreshed, unavailable, rejected, stale }
 
-final Map<_RefreshKey, Future<SessionRefreshResult>> _pendingRefreshes = {};
+final Map<(int, String), Future<SessionRefreshResult>> _pendingRefreshes = {};
 
 /// Overrides the shared client, primarily for local mock mode and tests.
 void setApiClient(http.Client client) {
@@ -56,14 +56,6 @@ Map<String, dynamic> apiResponseData(dynamic decoded) {
   throw const ApiException('响应数据格式无效');
 }
 
-/// Compatibility wrapper for callers that only need success/failure.
-Future<bool> refreshSessionTokens([SessionTokenSnapshot? expected]) async {
-  final snapshot = expected ?? await getTokenSnapshot();
-  if (snapshot == null) return false;
-  return await refreshSessionTokensFor(snapshot) ==
-      SessionRefreshResult.refreshed;
-}
-
 /// Refresh single-flight is scoped to one session revision and refresh token.
 /// A different login never joins or waits for an older account's refresh.
 Future<SessionRefreshResult> refreshSessionTokensFor(
@@ -81,7 +73,7 @@ Future<SessionRefreshResult> refreshSessionTokensFor(
   if (!current.hasSameRefreshCredential(expected)) {
     return SessionRefreshResult.refreshed;
   }
-  final key = _RefreshKey(expected.revision, refreshToken);
+  final key = (expected.revision, refreshToken);
   return _pendingRefreshes.putIfAbsent(
     key,
     () => _doRefreshTokens(expected).whenComplete(() {
@@ -103,12 +95,7 @@ Future<SessionRefreshResult> _doRefreshTokens(
         )
         .timeout(apiRequestTimeout);
     final body = utf8.decode(rp.bodyBytes);
-    dynamic decoded;
-    try {
-      decoded = body.isEmpty ? null : decodeApiJson(body);
-    } catch (_) {
-      decoded = null;
-    }
+    final decoded = tryDecodeApiJson(body);
     if (rp.statusCode < 200 || rp.statusCode >= 300) {
       if (_isAuthFailure(rp.statusCode, decoded)) {
         final removed = await removeTokensIfRefreshCredentialMatches(expected);
@@ -159,248 +146,91 @@ bool _isAuthFailure(int statusCode, dynamic decoded) {
   return statusCode == 401;
 }
 
-/// send request with post method
-///
-/// data: any request class that will be converted to json automatically
-/// ok: is called when request succeeds
-/// fail: is called when request fails
-/// eventually: is always called after the nearby function returns
-Future apiPost(
-  String path,
-  dynamic data, {
-  Map<String, String>? header,
-  Function(Map<String, dynamic>)? ok,
-  Function(String)? fail,
-  Function? eventually,
-  int? expectedSessionRevision,
+/// Each transport decides which responses signal authentication failure.
+/// Only the first attempt may retry, and only for the original credentials.
+Future<bool> retryAfterAuthFailure(
+  SessionTokenSnapshot session, {
+  required bool canRetry,
 }) async {
-  await _apiRequest(
-    'POST',
-    path,
-    data,
-    header: header,
-    ok: ok,
-    fail: fail,
-    eventually: eventually,
-    expectedSessionRevision: expectedSessionRevision,
-  );
+  if (!canRetry || session.tokens.refreshToken.trim().isEmpty) {
+    await invalidateSessionIfCredentialsMatch(session);
+    return false;
+  }
+  return switch (await refreshSessionTokensFor(session)) {
+    SessionRefreshResult.refreshed => true,
+    SessionRefreshResult.rejected => false,
+    SessionRefreshResult.unavailable => throw const ApiException('会话刷新失败，请重试'),
+    SessionRefreshResult.stale => throw const ApiException('请求会话已变化，请重试'),
+  };
 }
 
-/// send request with get method
-///
-/// ok: is called when request succeeds
-/// fail: is called when request fails
-/// eventually: is always called after the nearby function returns
-Future apiGet(
-  String path, {
-  Map<String, String>? header,
-  Function(Map<String, dynamic>)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  await _apiRequest(
-    'GET',
-    path,
-    null,
-    header: header,
-    ok: ok,
-    fail: fail,
-    eventually: eventually,
-  );
-}
-
-/// send request with put method
-Future apiPut(
-  String path,
-  dynamic data, {
-  Map<String, String>? header,
-  Function(Map<String, dynamic>)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  await _apiRequest(
-    'PUT',
-    path,
-    data,
-    header: header,
-    ok: ok,
-    fail: fail,
-    eventually: eventually,
-  );
-}
-
-/// send request with delete method
-Future apiDelete(
-  String path,
-  dynamic data, {
-  Map<String, String>? header,
-  Function(Map<String, dynamic>)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  await _apiRequest(
-    'DELETE',
-    path,
-    data,
-    header: header,
-    ok: ok,
-    fail: fail,
-    eventually: eventually,
-  );
-}
-
-/// send request with patch method
-Future apiPatch(
-  String path,
-  dynamic data, {
-  Map<String, String>? header,
-  Function(Map<String, dynamic>)? ok,
-  Function(String)? fail,
-  Function? eventually,
-}) async {
-  await _apiRequest(
-    'PATCH',
-    path,
-    data,
-    header: header,
-    ok: ok,
-    fail: fail,
-    eventually: eventually,
-  );
-}
-
-Future _apiRequest(
+/// JSON requests return the decoded value or throw a user-facing ApiException.
+/// The current access token always takes precedence over a caller's header.
+Future<T> apiRequest<T>(
   String method,
   String path,
-  dynamic data, {
+  T Function(Map<String, dynamic>) decode, {
+  Object? data,
+  Map<String, Object?> query = const {},
   Map<String, String>? header,
-  Function(Map<String, dynamic>)? ok,
-  Function(String)? fail,
-  Function? eventually,
   int? expectedSessionRevision,
 }) async {
   try {
-    final initialContext = await getTokenSessionContext();
-    final requestRevision = expectedSessionRevision ?? initialContext.revision;
+    final initial = await getTokenSessionContext();
+    final revision = expectedSessionRevision ?? initial.revision;
+    final params = <String, String>{
+      for (final e in query.entries)
+        if (e.value != null) e.key: e.value.toString(),
+    };
+    final uri = params.isEmpty
+        ? apiUri(path)
+        : apiUri(path).replace(queryParameters: params);
     for (var attempt = 1; ; attempt++) {
-      final context = attempt == 1
-          ? initialContext
-          : await getTokenSessionContext();
-      if (context.revision != requestRevision) {
+      final context = attempt == 1 ? initial : await getTokenSessionContext();
+      if (context.revision != revision) {
         throw const ApiException('请求会话已变化，请重试');
       }
       final session = context.snapshot;
-      final tokens = session?.tokens;
-      var strData = '';
-      if (data != null) {
-        strData = encodeApiJson(data);
-      }
-      final headers = <String, String>{};
+      final request = http.Request(method, uri);
       if (method != 'GET') {
-        headers['Content-Type'] = 'application/json; charset=utf-8';
+        request.headers['Content-Type'] = 'application/json; charset=utf-8';
       }
-      if (header != null) {
-        headers.addAll(header);
+      if (header != null) request.headers.addAll(header);
+      if (session != null) {
+        request.headers['Authorization'] = bearerAuthorization(
+          session.tokens.accessToken,
+        );
       }
-      // 当前令牌必须最后写入，避免调用方缓存的 Authorization 盖掉换发结果。
-      if (tokens != null) {
-        headers['Authorization'] = _bearerAuthorization(tokens.accessToken);
-      }
-
-      final uri = apiUri(path);
-      final response = switch (method) {
-        'POST' => _apiClient.post(uri, headers: headers, body: strData),
-        'PUT' => _apiClient.put(uri, headers: headers, body: strData),
-        'DELETE' => _apiClient.delete(uri, headers: headers, body: strData),
-        'PATCH' => _apiClient.patch(uri, headers: headers, body: strData),
-        _ => _apiClient.get(uri, headers: headers),
-      };
-      final rp = await response.timeout(apiRequestTimeout);
-      final body = utf8.decode(rp.bodyBytes);
-      dynamic decoded;
-      try {
-        decoded = body.isEmpty ? null : decodeApiJson(body);
-      } catch (_) {
-        decoded = null;
-      }
-
-      // 认证失败且还有 refreshToken 时，换发新令牌并恰好重试一次。
-      final canRetry =
-          attempt == 1 &&
-          path != _refreshPath &&
-          (tokens?.refreshToken.trim().isNotEmpty ?? false) &&
-          _isAuthFailure(rp.statusCode, decoded);
-      if (canRetry) {
-        final refreshResult = await refreshSessionTokensFor(session!);
-        if (refreshResult == SessionRefreshResult.refreshed) {
+      if (method != 'GET') request.body = encodeApiJson(data);
+      final response = await _apiClient
+          .send(request)
+          .then(http.Response.fromStream)
+          .timeout(apiRequestTimeout);
+      final body = utf8.decode(response.bodyBytes);
+      final decoded = tryDecodeApiJson(body);
+      final status = response.statusCode;
+      if (session != null && _isAuthFailure(status, decoded)) {
+        if (await retryAfterAuthFailure(
+          session,
+          canRetry: attempt == 1 && path != _refreshPath,
+        )) {
           continue;
         }
-        if (refreshResult == SessionRefreshResult.unavailable) {
-          if (fail != null) {
-            fail(jsonEncode({'message': '会话刷新失败，请重试'}));
-          }
-          break;
-        }
-        if (refreshResult == SessionRefreshResult.stale) {
-          if (fail != null) {
-            fail(jsonEncode({'message': '请求会话已变化，请重试'}));
-          }
-          break;
-        }
       }
-
-      if (session != null && _isAuthFailure(rp.statusCode, decoded)) {
-        await invalidateSessionIfCredentialsMatch(session);
+      if (status < 200 || status >= 300) {
+        final (code, message) = _extractError(decoded, body, status);
+        throw ApiException.http(message, code: code);
       }
-
-      if (rp.statusCode == 404) {
-        final (code, msg) = _extractError(decoded, body, 404);
-        if (fail != null) {
-          fail(jsonEncode({'code': code, 'message': msg}));
-        }
-      } else if (rp.statusCode >= 200 && rp.statusCode < 300) {
-        final data = apiResponseData(decoded);
-        if (ok != null) ok(data);
-      } else {
-        final (code, msg) = _extractError(decoded, body, rp.statusCode);
-        if (fail != null) {
-          fail(jsonEncode({'code': code, 'message': msg}));
-        }
-      }
-      break;
+      return decode(apiResponseData(decoded));
     }
+  } on ApiException {
+    rethrow;
   } catch (e) {
-    if (fail != null) {
-      fail(
-        e is TimeoutException
-            ? jsonEncode({'message': '请求超时，请重试'})
-            : e is ApiException
-            ? jsonEncode({'code': e.code, 'message': e.message})
-            : e.toString(),
-      );
-    }
+    throw ApiException.fromClientError(e);
   }
-  if (eventually != null) eventually();
 }
 
-class _RefreshKey {
-  final int revision;
-  final String refreshToken;
-
-  const _RefreshKey(this.revision, this.refreshToken);
-
-  @override
-  bool operator ==(Object other) {
-    return other is _RefreshKey &&
-        other.revision == revision &&
-        other.refreshToken == refreshToken;
-  }
-
-  @override
-  int get hashCode => Object.hash(revision, refreshToken);
-}
-
-String _bearerAuthorization(String token) {
+String bearerAuthorization(String token) {
   final trimmed = token.trim();
   if (trimmed.isEmpty) return trimmed;
   return trimmed.toLowerCase().startsWith('bearer ')

@@ -23,37 +23,33 @@ void main() {
     ) async {
       final response = Completer<http.Response>();
       setApiClient(ScriptedGatewayClient((_) => response.future));
-      var successes = 0;
-      var finished = 0;
-      final errors = <String>[];
-      final pending = _request(
-        method,
-        ok: (_) => successes++,
-        fail: errors.add,
-        eventually: () => finished++,
+      var decodes = 0;
+      final pending = expectLater(
+        apiRequest(method, '/slow', (data) {
+          decodes++;
+          return data;
+        }, data: const {}),
+        throwsA(_timeout),
       );
       await tester.pump();
       await tester.pump(apiRequestTimeout);
       await pending;
-      expect(ApiException.parse(errors.single).message, '请求超时，请重试');
-      expect(finished, 1);
-      expect(successes, 0);
       response.complete(jsonResponse(okEnvelope({'late': true})));
       await tester.pump();
-      expect(successes, 0);
-      expect(finished, 1);
+      expect(decodes, 0);
     });
   }
 
   testWidgets('deadline includes a stalled response body', (tester) async {
     final body = StreamController<List<int>>();
     setApiClient(_StreamingClient(body.stream));
-    String? failure;
-    final pending = apiGet('/slow-body', fail: (error) => failure = error);
+    final pending = expectLater(
+      apiRequest('GET', '/slow-body', (data) => data),
+      throwsA(_timeout),
+    );
     await tester.pump();
     await tester.pump(apiRequestTimeout);
     await pending;
-    expect(ApiException.parse(failure!).message, '请求超时，请重试');
     body.add([123, 125]);
     await body.close();
     await tester.pump();
@@ -113,24 +109,11 @@ void main() {
   );
 }
 
-Future<dynamic> _request(
-  String method, {
-  required void Function(Map<String, dynamic>) ok,
-  required void Function(String) fail,
-  required void Function() eventually,
-}) => switch (method) {
-  'POST' => apiPost('/slow', {}, ok: ok, fail: fail, eventually: eventually),
-  'PUT' => apiPut('/slow', {}, ok: ok, fail: fail, eventually: eventually),
-  'PATCH' => apiPatch('/slow', {}, ok: ok, fail: fail, eventually: eventually),
-  'DELETE' => apiDelete(
-    '/slow',
-    {},
-    ok: ok,
-    fail: fail,
-    eventually: eventually,
-  ),
-  _ => apiGet('/slow', ok: ok, fail: fail, eventually: eventually),
-};
+final _timeout = isA<ApiException>().having(
+  (e) => e.message,
+  'message',
+  '请求超时，请重试',
+);
 
 class _StreamingClient extends http.BaseClient {
   final Stream<List<int>> body;

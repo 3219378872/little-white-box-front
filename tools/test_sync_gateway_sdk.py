@@ -4,7 +4,12 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from sync_gateway_sdk import default_backend_api_path, generated_differences, render_api, render_types
+from sync_gateway_sdk import (
+    default_backend_api_path,
+    generated_differences,
+    parameter_only_types,
+    render_types,
+)
 
 REPO = Path(__file__).resolve().parents[1]
 SCRIPT = Path(__file__).with_name('sync_gateway_sdk.py')
@@ -16,13 +21,32 @@ def prop(kind, name, required=True, **extra):
 
 class OpenAPIGeneratorTest(unittest.TestCase):
     def test_lossless_ids_nullable_patch_arrays_and_aliases(self):
-        spec = {'components': {'schemas': {'UpdateReq': {'properties': {
-            'id': prop('Object', 'conversationId'),
-            'mediaIds': prop('List<Object>?', 'mediaIds', False, **{'x-dart-omit-null': True}),
-            'images': prop('List<String>?', 'images', False, **{'x-dart-omit-null': True}),
-            'score': prop('double?', 'score', False),
-            'published': prop('bool?', 'published', False),
-        }}, 'Post': {'properties': {'mediaIds': prop('List<Object>', 'mediaIds', False, **{'x-dart-default': 'const []'})}}}}}
+        spec = {
+            'components': {
+                'schemas': {
+                    'UpdateReq': {
+                        'properties': {
+                            'id': prop('Object', 'conversationId'),
+                            'mediaIds': prop(
+                                'List<Object>?', 'mediaIds', False, **{'x-dart-omit-null': True}
+                            ),
+                            'images': prop(
+                                'List<String>?', 'images', False, **{'x-dart-omit-null': True}
+                            ),
+                            'score': prop('double?', 'score', False),
+                            'published': prop('bool?', 'published', False),
+                        }
+                    },
+                    'Post': {
+                        'properties': {
+                            'mediaIds': prop(
+                                'List<Object>', 'mediaIds', False, **{'x-dart-default': 'const []'}
+                            )
+                        }
+                    },
+                }
+            }
+        }
         text = render_types(spec)
         self.assertIn('final Object conversationId;', text)
         self.assertIn("conversationId: m['id'] ?? 0", text)
@@ -34,31 +58,29 @@ class OpenAPIGeneratorTest(unittest.TestCase):
         self.assertNotIn('?.toJson', text)
         self.assertNotIn('.toInt()', text)
 
-    def test_path_encoding_query_whitelist_and_bodyless_operation(self):
-        spec = {'components': {'schemas': {'ListReq': {'properties': {
-            'id': prop('Object', 'conversationId'), 'beforeId': prop('Object?', 'beforeId', False),
-        }}}}, 'paths': {'/api/conversations/{id}': {'get': {
-            'operationId': 'ListMessages', 'x-request-type': 'ListReq', 'x-response-type': 'ListResp',
-            'parameters': [{'name': 'id', 'in': 'path'}, {'name': 'beforeId', 'in': 'query'}],
-        }}, '/api/session': {'post': {'operationId': 'CreateSession', 'x-response-type': 'Session'}}}}
-        text = render_api(spec)
-        self.assertIn('Uri.encodeComponent(id.toString())', text)
-        self.assertIn("allowed=<String>{'beforeId'}", text)
-        self.assertIn('ListReq? request', text)
-        self.assertIn('await apiPost(url,const {}', text)
+    def test_only_parameter_types_unused_in_json_can_be_skipped(self):
+        def operation(request, body=False):
+            op = {'x-request-type': request, 'x-response-type': 'Result'}
+            if body:
+                op['requestBody'] = {'content': {'application/json': {}}}
+            return op
 
-    def test_streaming_operations_generate_routes_without_json_requests(self):
-        spec = {'components': {'schemas': {}}, 'paths': {
-            '/media': {'post': {'operationId': 'Upload', 'x-response-type': 'Media',
-                'requestBody': {'content': {'multipart/form-data': {}}}}},
-            '/runs/{id}/events': {'get': {'operationId': 'Events', 'x-response-type': 'Event',
-                'x-sse': True, 'parameters': [{'name': 'id', 'in': 'path'}]}},
-        }}
-        text = render_api(spec)
-        self.assertIn('const uploadPath = "/media"', text)
-        self.assertIn('String eventsPath(Object id)', text)
-        self.assertNotIn('await apiPost', text)
-        self.assertNotIn('await apiGet', text)
+        spec = {
+            'paths': {
+                '/items': {'get': operation('Filter'), 'post': operation('Item', True)},
+                '/items/{id}': {'get': operation('Item'), 'delete': operation('Key')},
+            },
+            'components': {
+                'schemas': {
+                    'Result': {
+                        'properties': {
+                            'keys': prop('List<Key>?', 'keys', False),
+                        }
+                    }
+                }
+            },
+        }
+        self.assertEqual(parameter_only_types(spec), {'Filter'})
 
     def test_default_api_works_from_nested_task_checkout(self):
         with TemporaryDirectory() as temp:
@@ -77,15 +99,25 @@ class OpenAPIGeneratorTest(unittest.TestCase):
                 path = root / name / 'api/gateway.dart'
                 path.parent.mkdir(parents=True)
                 path.write_text(value)
-            self.assertEqual(generated_differences(root/'generated', [root/'vendor', root/'app'], ['api/gateway.dart']), [root/'app/api/gateway.dart'])
-            self.assertEqual((root/'app/api/gateway.dart').read_text(), 'old')
+            self.assertEqual(
+                generated_differences(
+                    root / 'generated', [root / 'vendor', root / 'app'], ['api/gateway.dart']
+                ),
+                [root / 'app/api/gateway.dart'],
+            )
+            self.assertEqual((root / 'app/api/gateway.dart').read_text(), 'old')
 
     def test_checks_require_explicit_reviewed_contract(self):
         result = subprocess.run([sys.executable, str(SCRIPT), '--check'], capture_output=True, text=True)
         self.assertEqual(result.returncode, 2)
         self.assertIn('--check requires an explicit --api path', result.stderr)
         for target in ('sdk-check', 'check'):
-            result = subprocess.run(['make', '--no-print-directory', target, 'BACKEND_API='], cwd=REPO, capture_output=True, text=True)
+            result = subprocess.run(
+                ['make', '--no-print-directory', target, 'BACKEND_API='],
+                cwd=REPO,
+                capture_output=True,
+                text=True,
+            )
             self.assertNotEqual(result.returncode, 0)
             self.assertIn('BACKEND_API is required', result.stderr)
             self.assertNotIn('flutter analyze', result.stdout)

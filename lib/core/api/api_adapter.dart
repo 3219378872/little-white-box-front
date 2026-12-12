@@ -10,51 +10,6 @@ import '../../sdk/api/api.dart' as sdk_api;
 import 'api_exceptions.dart';
 import 'json_int64.dart';
 
-/// 将 SDK 的 ok/fail/eventually 回调模式转换为 `Future<T>`
-///
-/// 用法示例:
-///   `final resp = await apiCall<LoginResp>(`
-///     (ok, fail, eventually) => login(
-///       LoginReq(...),
-///       ok: ok, fail: fail, eventually: eventually,
-///     ),
-///   );
-Future<T> apiCall<T>(
-  void Function(Function(T) ok, Function(String) fail, Function eventually)
-  caller,
-) {
-  final completer = Completer<T>();
-  // 三个回调都只认第一次完成，SDK 先 ok/fail 再 eventually 时不会重复完成。
-  caller(
-    (data) {
-      if (!completer.isCompleted) completer.complete(data);
-    },
-    (error) {
-      if (!completer.isCompleted) {
-        final exception = ApiException.parse(error);
-        completer.completeError(exception);
-      }
-    },
-    () {
-      // ok/fail 都未触发就收尾时视为失败，避免调用方永远等待。
-      if (!completer.isCompleted) {
-        completer.completeError(const ApiException('请求未返回结果'));
-      }
-    },
-  );
-  return completer.future;
-}
-
-/// 带超时的 API 调用；超时统一转成 [ApiException]，便于页面按同一路径展示错误。
-Future<T> apiCallWithTimeout<T>(
-  void Function(Function(T) ok, Function(String) fail, Function eventually)
-  caller, {
-  Duration timeout = const Duration(seconds: 15),
-}) {
-  return apiCall<T>(caller)
-      .timeout(timeout, onTimeout: () => throw const ApiException('请求超时'));
-}
-
 /// Multipart POST 上传，用于文件上传场景。
 ///
 /// [contentType] 为该 part 的 MIME，如 `image/jpeg`；服务端常对此做白名单校验。
@@ -102,15 +57,10 @@ Future<T> apiPostMultipart<T>({
         apiUri(path),
         abortTrigger: abort.future,
       );
-      // 兼容存储里已带或未带 `Bearer ` 前缀的访问令牌。
-      if (tokens != null) {
-        final token = tokens.accessToken.trim();
-        if (token.isNotEmpty) {
-          req.headers['Authorization'] =
-              token.toLowerCase().startsWith('bearer ')
-              ? token
-              : 'Bearer $token';
-        }
+      if (tokens != null && tokens.accessToken.trim().isNotEmpty) {
+        req.headers['Authorization'] = sdk_api.bearerAuthorization(
+          tokens.accessToken,
+        );
       }
       req.fields.addAll(fields);
       req.files.add(
@@ -142,13 +92,7 @@ Future<T> apiPostMultipart<T>({
           );
       final respBody = utf8.decode(rp.bodyBytes);
 
-      // 错误响应可能不是 JSON（如网关/代理页面），解析失败时按无业务码处理。
-      dynamic decoded;
-      try {
-        decoded = respBody.isEmpty ? null : decodeApiJson(respBody);
-      } catch (_) {
-        decoded = null;
-      }
+      final decoded = tryDecodeApiJson(respBody);
 
       if (rp.statusCode < 200 || rp.statusCode >= 300) {
         // 依次兼容网关与中间层常见的错误消息字段。
@@ -164,32 +108,15 @@ Future<T> apiPostMultipart<T>({
           if (errMsg != null) msg = errMsg.toString();
         }
 
-        // 仅首轮、且持有 refresh token 的认证失败才换发令牌重试一次。
-        final canRetry =
-            attempt == 1 &&
-            session != null &&
-            (tokens?.refreshToken.trim().isNotEmpty ?? false) &&
-            (ApiException(msg, code: code).isAuthError ||
-                (code == null && rp.statusCode == 401));
-        if (canRetry) {
-          final refreshResult = await sdk_api.refreshSessionTokensFor(session);
-          if (refreshResult == sdk_api.SessionRefreshResult.refreshed) {
-            continue;
-          }
-          if (refreshResult == sdk_api.SessionRefreshResult.unavailable) {
-            throw const ApiException('会话刷新失败，请重试');
-          }
-          if (refreshResult == sdk_api.SessionRefreshResult.stale) {
-            throw const ApiException('请求会话已变化，请重试');
-          }
-        }
-
-        // 认证失败且无法刷新：仅当本地凭据仍是发起时那份才清会话，避免误伤新登录。
-        // 无业务码的英文文本（裸状态码、代理错误页）由 ApiException.http 换成中文。
         final ex = ApiException.http(msg, code: code);
         if (session != null &&
             (ex.isAuthError || (code == null && rp.statusCode == 401))) {
-          await sdk_api.invalidateSessionIfCredentialsMatch(session);
+          if (await sdk_api.retryAfterAuthFailure(
+            session,
+            canRetry: attempt == 1,
+          )) {
+            continue;
+          }
         }
         throw ex;
       }

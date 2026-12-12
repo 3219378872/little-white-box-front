@@ -121,23 +121,23 @@ void main() {
       'postId': jsonInt64Id(item['postId']),
       'authorId': jsonInt64Id(item['authorId']),
     });
-    final reparsed = jsonDecode(encoded) as Map<String, dynamic>;
-    expect(jsonInt64Id(reparsed['postId']), snowflake);
+    // Web 的原生 jsonDecode 会先把 int64 舍入。分别核对线上的数字和应用读取的 ID。
+    expect(encoded, contains('"postId":348206251022356480'));
+    expect(encoded, contains('"authorId":348206249743089664'));
+    expect(decodeApiJson(encoded), {
+      'postId': snowflake,
+      'authorId': '348206249743089664',
+    });
   });
 
   test(
-    'apiGet keeps snowflake postId digits from a JSON number body',
+    'JSON transport keeps snowflake postId digits from a JSON number body',
     () async {
       const id = '348206251022356480';
       setApiClient(_RawJsonClient('{"id":$id,"title":"继续联调帖"}'));
-      Map<String, dynamic>? data;
-      await apiGet(
-        '/api/v1/post/$id',
-        ok: (decoded) => data = decoded,
-        fail: (error) => fail(error),
-      );
-      expect(jsonInt64Id(data?['id']), id);
-      expect(data?['title'], '继续联调帖');
+      final data = await apiRequest('GET', '/api/v1/post/$id', (data) => data);
+      expect(jsonInt64Id(data['id']), id);
+      expect(data['title'], '继续联调帖');
     },
   );
 }

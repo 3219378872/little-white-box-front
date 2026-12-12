@@ -1,4 +1,3 @@
-import '../../../core/api/api_adapter.dart';
 import '../../../sdk/api/gateway.dart';
 import '../../../sdk/data/gateway.dart';
 
@@ -7,36 +6,26 @@ import '../../../sdk/data/gateway.dart';
 class AuthRepository {
   /// 用户名密码登录（`POST /api/v1/auth/login`，loginType 1）。
   Future<LoginResp> loginWithPassword(String username, String password) {
-    return apiCall<LoginResp>(
-      (ok, fail, eventually) => login(
-        LoginReq(
-          username: username,
-          password: password,
-          phone: '',
-          verifyCode: '',
-          loginType: 1,
-        ),
-        ok: ok,
-        fail: fail,
-        eventually: eventually,
+    return login(
+      LoginReq(
+        username: username,
+        password: password,
+        phone: '',
+        verifyCode: '',
+        loginType: 1,
       ),
     );
   }
 
   /// 手机验证码登录（同一登录接口，loginType 2）。
   Future<LoginResp> loginWithVerifyCode(String phone, String code) {
-    return apiCall<LoginResp>(
-      (ok, fail, eventually) => login(
-        LoginReq(
-          username: '',
-          password: '',
-          phone: phone,
-          verifyCode: code,
-          loginType: 2,
-        ),
-        ok: ok,
-        fail: fail,
-        eventually: eventually,
+    return login(
+      LoginReq(
+        username: '',
+        password: '',
+        phone: phone,
+        verifyCode: code,
+        loginType: 2,
       ),
     );
   }
@@ -48,30 +37,18 @@ class AuthRepository {
     required String phone,
     required String verifyCode,
   }) {
-    return apiCall<RegisterResp>(
-      (ok, fail, eventually) => register(
-        RegisterReq(
-          username: username,
-          password: password,
-          phone: phone,
-          verifyCode: verifyCode,
-        ),
-        ok: ok,
-        fail: fail,
-        eventually: eventually,
+    return register(
+      RegisterReq(
+        username: username,
+        password: password,
+        phone: phone,
+        verifyCode: verifyCode,
       ),
     );
   }
 
   /// 发送短信验证码（`POST /api/v1/auth/verify-code`）；[type] 取 `VerifyCodePurpose.wireType`。
   Future<SendVerifyCodeResp> sendCode(String phone, int type) {
-    return apiCall<SendVerifyCodeResp>(
-      (ok, fail, eventually) => sendVerifyCode(
-        SendVerifyCodeReq(phone: phone, type: type),
-        ok: ok,
-        fail: fail,
-        eventually: eventually,
-      ),
-    );
+    return sendVerifyCode(SendVerifyCodeReq(phone: phone, type: type));
   }
 }

@@ -84,24 +84,14 @@ class AssistantEventStreamClient {
       // 鉴权失败只在首轮尝试刷新一次；刷新成功后用新 token 重发。
       final body = await response.stream.bytesToString();
       final exception = _httpError(response.statusCode, body);
-      final canRetry =
-          attempt == 1 &&
-          session != null &&
-          (exception.isAuthError || response.statusCode == 401) &&
-          session.tokens.refreshToken.trim().isNotEmpty;
-      if (canRetry) {
-        final refreshResult = await sdk_api.refreshSessionTokensFor(session);
-        if (refreshResult == sdk_api.SessionRefreshResult.refreshed) continue;
-        if (refreshResult == sdk_api.SessionRefreshResult.unavailable) {
-          throw const ApiException('会话刷新失败，请重试');
-        }
-        if (refreshResult == sdk_api.SessionRefreshResult.stale) {
-          throw const ApiException('请求会话已变化，请重试');
-        }
-      }
       if (session != null &&
           (exception.isAuthError || response.statusCode == 401)) {
-        await sdk_api.invalidateSessionIfCredentialsMatch(session);
+        if (await sdk_api.retryAfterAuthFailure(
+          session,
+          canRetry: attempt == 1,
+        )) {
+          continue;
+        }
       }
       // 服务端过载可重试；其余 4xx 是确定性失败，禁止自动重连。
       if (response.statusCode >= 500 || response.statusCode == 429) {
@@ -225,8 +215,7 @@ class AssistantEventStreamClient {
             ?.trim() ??
         '';
     if (token.isNotEmpty) {
-      request.headers['Authorization'] =
-          token.toLowerCase().startsWith('bearer ') ? token : 'Bearer $token';
+      request.headers['Authorization'] = sdk_api.bearerAuthorization(token);
     }
     return (request, session);
   }

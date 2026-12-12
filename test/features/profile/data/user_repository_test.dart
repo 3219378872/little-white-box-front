@@ -99,7 +99,7 @@ void main() {
     });
   });
 
-  test('fetchUserPosts and favorites keep the hand-built query', () async {
+  test('fetchUserPosts and favorites keep the query', () async {
     final client = ScriptedGatewayClient.always({
       'list': <Object>[],
       'nextCursor': '',

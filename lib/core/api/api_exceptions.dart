@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'error_codes.dart';
 
@@ -35,26 +34,6 @@ class ApiException implements Exception {
 
   const ApiException(this.message, {this.code, this.detail});
 
-  /// 解析 SDK `fail` 回调给出的原始字符串：是网关错误 JSON 时取 message/code，
-  /// 否则是 SDK 捕获的客户端异常（网络、解码）的 toString，转成中文文案。
-  factory ApiException.parse(String raw) {
-    Object? decoded;
-    try {
-      decoded = jsonDecode(raw);
-    } catch (_) {
-      return ApiException.fromClientError(raw);
-    }
-    if (decoded is! Map<String, dynamic>) {
-      return ApiException.fromClientError(raw);
-    }
-    final code = decoded['code'];
-    final message = decoded['message'];
-    return ApiException.http(
-      message is String ? message : raw,
-      code: code is int ? code : null,
-    );
-  }
-
   /// HTTP 失败的统一出口：有业务码或已是中文的文案原样保留；无业务码的英文文本
   /// （裸状态码、代理错误页）换成中文，原文放进 [detail]。
   factory ApiException.http(String message, {int? code}) {
@@ -74,7 +53,7 @@ class ApiException implements Exception {
   }
 
   /// 客户端侧失败（网络异常、响应解码错误）的统一出口：按类别给中文文案，
-  /// [error] 可以是异常对象，也可以是 SDK 转交的 toString 文本。
+  /// [error] 可以是异常对象，也可以是异常的 toString 文本。
   factory ApiException.fromClientError(Object error) {
     if (error is ApiException) return error;
     final text = error.toString();
