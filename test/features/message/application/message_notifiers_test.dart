@@ -4,6 +4,7 @@ import 'package:xiaobaihe_app/core/state/app_provider_scope.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:xiaobaihe_app/features/auth/application/auth_notifier.dart';
+import 'package:xiaobaihe_app/features/message/application/conversation_list_notifier.dart';
 import 'package:xiaobaihe_app/features/message/application/message_dependencies.dart';
 import 'package:xiaobaihe_app/features/message/application/message_providers.dart';
 import 'package:xiaobaihe_app/features/message/application/message_thread_notifier.dart';
@@ -128,6 +129,38 @@ void main() {
       expect(notifier.state.messages.last.createdAt, 99);
     },
   );
+
+  test('翻页期间标记已读，迟到的重复会话不会还原未读数', () async {
+    final first = Completer<ConversationPage>();
+    final second = Completer<ConversationPage>();
+    final repo = _DelayedConversationSource([first, second]);
+    final notifier = ConversationListNotifier(
+      repository: repo,
+      loadImmediately: false,
+    );
+    addTearDown(notifier.dispose);
+    final initial = notifier.loadInitial();
+    final previous = _conversationPage(1).conversations;
+    first.complete(ConversationPage(conversations: previous, total: 2));
+    await initial;
+
+    final next = notifier.loadMore();
+    notifier.markConversationRead('1');
+    await notifier.loadMore();
+    expect(repo.calls, 2);
+    second.complete(
+      ConversationPage(
+        conversations: [...previous, ..._conversationPage(2).conversations],
+        total: 2,
+      ),
+    );
+    await next;
+    expect(notifier.state.conversations.map((c) => (c.id, c.unreadCount)), [
+      (1, 0),
+      (2, 2),
+    ]);
+    expect(notifier.state.hasMore, isFalse);
+  });
 
   test(
     'account switch replaces conversations and ignores the old response',

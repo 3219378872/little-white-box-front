@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/legacy.dart';
 import '../../../core/api/api_exceptions.dart';
 import '../../../core/api/json_int64.dart';
 import '../../../core/collections/unique_by.dart';
+import '../../../core/state/pagination.dart';
 import '../../../sdk/data/gateway.dart';
 import '../../auth/application/auth_notifier.dart';
 import '../data/ads_repository.dart';
@@ -76,47 +77,8 @@ final adDetailProvider = FutureProvider.autoDispose.family<AdItem, String>((
   return ref.read(adsRepositoryProvider).getAd(adId);
 });
 
-/// 本人广告列表：[isLoading] 为首屏加载，[isLoadingMore] 为翻页，[error] 为最近一次失败。
-class AdsListState {
-  final List<AdItem> ads;
-  final bool isLoading;
-  final bool isLoadingMore;
-  final bool hasMore;
+typedef AdsListState = CursorList<AdItem>;
 
-  /// 下一页游标；与 [hasMore] 一起由服务端分页结果给出。
-  final String cursor;
-  final String? error;
-
-  const AdsListState({
-    this.ads = const [],
-    this.isLoading = true,
-    this.isLoadingMore = false,
-    this.hasMore = false,
-    this.cursor = '',
-    this.error,
-  });
-
-  AdsListState copyWith({
-    List<AdItem>? ads,
-    bool? isLoading,
-    bool? isLoadingMore,
-    bool? hasMore,
-    String? cursor,
-    String? error,
-    bool clearError = false,
-  }) {
-    return AdsListState(
-      ads: ads ?? this.ads,
-      isLoading: isLoading ?? this.isLoading,
-      isLoadingMore: isLoadingMore ?? this.isLoadingMore,
-      hasMore: hasMore ?? this.hasMore,
-      cursor: cursor ?? this.cursor,
-      error: clearError ? null : (error ?? this.error),
-    );
-  }
-}
-
-/// 本人广告列表，按游标分页。
 class AdsListNotifier extends StateNotifier<AdsListState> {
   final AdsRepository _repository;
   // 每次 loadInitial 递增；旧代请求的结果到达时直接丢弃。
@@ -125,61 +87,44 @@ class AdsListNotifier extends StateNotifier<AdsListState> {
   static const pageSize = 20;
 
   AdsListNotifier(this._repository, {bool loadImmediately = true})
-    : super(const AdsListState()) {
+    : super(const AdsListState(loading: PageLoad.initial, hasMore: false)) {
     if (loadImmediately) loadInitial();
   }
 
   /// 首屏、重试与返回列表时重新读取第一页；新一代请求使进行中的旧请求失效。
-  Future<void> loadInitial() async {
-    final generation = ++_generation;
-    // 保留已有条目，避免刷新时列表闪空。
-    state = AdsListState(ads: state.ads);
-    try {
-      final page = await _repository.listAds(pageSize: pageSize);
-      if (!mounted || generation != _generation) return;
-      state = AdsListState(
-        ads: page.ads,
-        isLoading: false,
-        hasMore: page.hasMore,
-        cursor: page.nextCursor,
-      );
-    } catch (error) {
-      if (!mounted || generation != _generation) return;
-      state = AdsListState(
-        ads: state.ads,
-        isLoading: false,
-        error: friendlyErrorMessage(error),
-      );
-    }
-  }
+  Future<void> loadInitial() => _load(more: false);
+  Future<void> loadMore() => _load(more: true);
 
-  /// 按游标追加下一页；失败保留已加载条目与游标，可再次重试。
-  Future<void> loadMore() async {
-    if (state.isLoading || state.isLoadingMore || !state.hasMore) return;
-    // 翻页沿用当前代；期间若重新加载首屏，本次结果作废。
-    final generation = _generation;
-    final current = state;
-    state = current.copyWith(isLoadingMore: true, clearError: true);
+  Future<void> _load({required bool more}) async {
+    if (more && !state.canLoadMore) return;
+    final generation = more ? _generation : ++_generation;
+    // 重读首屏时旧广告仍可见，旧游标不再可用。
+    final previous = more
+        ? state
+        : AdsListState(items: state.items, hasMore: false);
+    state = previous.withStatus(
+      loading: more ? PageLoad.more : PageLoad.initial,
+    );
     try {
       final page = await _repository.listAds(
-        cursor: current.cursor,
+        cursor: previous.cursor,
         pageSize: pageSize,
       );
       if (!mounted || generation != _generation) return;
-      // 游标翻页可能与已加载页重叠，按广告 ID 去重后追加。
-      state = current.copyWith(
-        ads: appendUniqueBy(
-          current.ads,
-          page.ads,
-          (ad) => jsonInt64Id(ad.adId),
-        ),
+      state = AdsListState(
+        items: more
+            ? appendUniqueBy(
+                previous.items,
+                page.ads,
+                (ad) => jsonInt64Id(ad.adId),
+              )
+            : page.ads,
         hasMore: page.hasMore,
         cursor: page.nextCursor,
-        clearError: true,
       );
     } catch (error) {
       if (!mounted || generation != _generation) return;
-      state = current.copyWith(error: friendlyErrorMessage(error));
+      state = previous.withStatus(error: friendlyErrorMessage(error));
     }
   }
 }

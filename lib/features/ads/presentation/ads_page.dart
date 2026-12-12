@@ -159,13 +159,13 @@ class _AdsList extends ConsumerWidget {
     final theme = context.theme;
     final notifier = ref.read(adsListProvider.notifier);
     // 尚无条目时用整块加载与错误视图；已有条目时错误显示在列表下方。
-    if (state.isLoading && state.ads.isEmpty) {
+    if (state.isLoading && state.items.isEmpty) {
       return const LoadingView();
     }
-    if (state.error != null && state.ads.isEmpty) {
+    if (state.error != null && state.items.isEmpty) {
       return ErrorView(message: state.error!, onRetry: notifier.loadInitial);
     }
-    if (state.ads.isEmpty) {
+    if (state.items.isEmpty) {
       return Text(
         '还没有广告',
         textAlign: TextAlign.center,
@@ -179,7 +179,7 @@ class _AdsList extends ConsumerWidget {
       children: [
         FItemGroup(
           children: [
-            for (final ad in state.ads)
+            for (final ad in state.items)
               FItem(
                 key: Key('ads-item-${jsonInt64Id(ad.adId)}'),
                 title: Text(

@@ -119,7 +119,7 @@ void main() {
       await notifier.loadMore();
       await notifier.loadMore();
 
-      expect(notifier.state.ads.map((item) => item.adId), [1, 2, 3]);
+      expect(notifier.state.items.map((item) => item.adId), [1, 2, 3]);
       expect(notifier.state.hasMore, isFalse);
       expect(repository.cursors, ['', 'c1']);
 
@@ -129,7 +129,7 @@ void main() {
       final second = AdsListNotifier(failing, loadImmediately: false);
       await second.loadInitial();
       await second.loadMore();
-      expect(second.state.ads.map((item) => item.adId), [1]);
+      expect(second.state.items.map((item) => item.adId), [1]);
       expect(second.state.error, isNotNull);
       expect(second.state.hasMore, isTrue);
     },
