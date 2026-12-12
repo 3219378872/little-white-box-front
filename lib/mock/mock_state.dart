@@ -69,7 +69,7 @@ late Map<int, List<Map<String, dynamic>>> _assistantMessages;
 late Map<int, List<Map<String, dynamic>>> _assistantRunEvents;
 late Map<int, Map<String, dynamic>> _assistantRuns;
 late Map<int, List<Map<String, dynamic>>> _assistantQueue;
-late Map<int, List<Map<String, dynamic>>> _assistantMemoryChanges;
+late Map<(int, int), _MemoryChange> _assistantMemoryChanges;
 late int _messageSeedTime;
 late Set<String> _usedRefreshTokens;
 int _mockJwtNonce = 0;

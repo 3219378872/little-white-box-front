@@ -55,127 +55,87 @@ Map<String, dynamic> _addMemory(int userId, Map<String, dynamic> body) {
     'updatedAtMs': nowMs,
   };
   _assistantMemories.putIfAbsent(userId, () => []).add(entry);
-  final changeId = _recordMemoryChange(userId, null, entry);
-  return {'entry': _copyMap(entry), 'changeId': changeId};
+  return _recordMemoryChange(userId, after: entry);
 }
 
-// 修改记忆：传入 version 时做乐观并发校验，不一致返回 409；成功后版本加一并记录变更。
-Map<String, dynamic> _replaceMemory(
+// 修改与删除共享所有权和版本检查。删除优先读取 URL 中的版本，批量操作从请求体读取。
+Map<String, dynamic> _editMemory(
   int userId,
   int id,
-  Map<String, dynamic> body,
-) {
+  Map<String, dynamic> body, {
+  required bool remove,
+  int? version,
+}) {
   final items = _assistantMemories[userId];
-  if (items == null) throw const _MockBiz(404, 4, '资源不存在');
-  final index = items.indexWhere((item) => (item['id'] as num).toInt() == id);
-  if (index < 0) throw const _MockBiz(404, 4, '资源不存在');
+  final index = items?.indexWhere((item) => item['id'] == id) ?? -1;
+  if (items == null || index < 0) throw const _MockBiz(404, 4, '资源不存在');
   final current = items[index];
-  final expected = (body['version'] as num?)?.toInt();
-  if (expected != null && expected != (current['version'] as num).toInt()) {
+  final expected = version ?? (body['version'] as num?)?.toInt();
+  if (expected != null && expected != current['version']) {
     throw const _MockBiz(409, 2008, '版本冲突');
   }
-  final before = _copyMap(current);
-  final nowMs = DateTime.now().millisecondsSinceEpoch;
+  if (remove) {
+    return _recordMemoryChange(userId, before: items.removeAt(index));
+  }
   items[index] = {
     ...current,
     'content': body['content']?.toString() ?? current['content'],
     'version': (current['version'] as num).toInt() + 1,
-    'updatedAtMs': nowMs,
+    'updatedAtMs': DateTime.now().millisecondsSinceEpoch,
   };
-  final changeId = _recordMemoryChange(userId, before, items[index]);
-  return {'entry': _copyMap(items[index]), 'changeId': changeId};
+  return _recordMemoryChange(userId, before: current, after: items[index]);
 }
 
-// 删除记忆：版本可从查询参数或请求体读取，校验规则同 [_replaceMemory]。
-Map<String, dynamic> _removeMemory(
-  int userId,
-  int id,
-  Map<String, String> query,
-  Map<String, dynamic> body,
-) {
-  final items = _assistantMemories[userId];
-  if (items == null) throw const _MockBiz(404, 4, '资源不存在');
-  final index = items.indexWhere((item) => (item['id'] as num).toInt() == id);
-  if (index < 0) throw const _MockBiz(404, 4, '资源不存在');
-  final expected =
-      int.tryParse(query['version'] ?? '') ??
-      (body['version'] as num?)?.toInt();
-  final current = items[index];
-  if (expected != null && expected != (current['version'] as num).toInt()) {
-    throw const _MockBiz(409, 2008, '版本冲突');
-  }
-  final before = items.removeAt(index);
-  final changeId = _recordMemoryChange(userId, before, null);
-  return {'changeId': changeId};
-}
-
-// 批量执行 add/replace/remove，按顺序逐条应用；中途失败时之前的操作不回滚。
+// 批量操作与单条操作走同一条写入路径，保留失败前已提交的结果。
 Map<String, dynamic> _batchMemory(int userId, Map<String, dynamic> body) {
   final ops = body['ops'];
   if (ops is! List || ops.isEmpty) throw const _MockBiz(400, 2, '参数错误');
   final entries = <Map<String, dynamic>>[];
   final changeIds = <int>[];
-  for (final raw in ops) {
-    if (raw is! Map) continue;
+  for (final raw in ops.whereType<Map>()) {
     final op = Map<String, dynamic>.from(raw);
-    switch (op['op']?.toString()) {
-      case 'add':
-        final result = _addMemory(userId, op);
-        entries.add(result['entry'] as Map<String, dynamic>);
-        changeIds.add(result['changeId'] as int);
-      case 'replace':
-        final result = _replaceMemory(userId, (op['id'] as num).toInt(), op);
-        entries.add(result['entry'] as Map<String, dynamic>);
-        changeIds.add(result['changeId'] as int);
-      case 'remove':
-        final result = _removeMemory(userId, (op['id'] as num).toInt(), {}, op);
-        changeIds.add(result['changeId'] as int);
-      default:
-        throw const _MockBiz(400, 2, '参数错误');
+    final result = switch (op['op']) {
+      'add' => _addMemory(userId, op),
+      'replace' || 'remove' => _editMemory(
+        userId,
+        (op['id'] as num).toInt(),
+        op,
+        remove: op['op'] == 'remove',
+      ),
+      _ => throw const _MockBiz(400, 2, '参数错误'),
+    };
+    if (result['entry'] case final Map<String, dynamic> entry) {
+      entries.add(entry);
     }
+    changeIds.add(result['changeId'] as int);
   }
   return {'entries': entries, 'changeIds': changeIds};
 }
 
-// 记录变更前后快照（新增时 before 为空、删除时 after 为空），返回供撤销用的变更 ID。
-int _recordMemoryChange(
-  int userId,
+typedef _MemoryChange = ({
   Map<String, dynamic>? before,
   Map<String, dynamic>? after,
-) {
+});
+
+// 写入总是替换整个条目。新增没有前值，删除没有后值。
+Map<String, dynamic> _recordMemoryChange(
+  int userId, {
+  Map<String, dynamic>? before,
+  Map<String, dynamic>? after,
+}) {
+  assert(before != null || after != null);
   final changeId = _nextChangeId++;
-  _assistantMemoryChanges.putIfAbsent(userId, () => []).add({
-    'id': changeId,
-    'before': before == null ? null : _copyMap(before),
-    'after': after == null ? null : _copyMap(after),
-  });
-  return changeId;
+  _assistantMemoryChanges[(userId, changeId)] = (before: before, after: after);
+  return {'changeId': changeId, if (after != null) 'entry': _copyMap(after)};
 }
 
-// 撤销一次变更：移除变更后的条目并恢复变更前快照；每个变更只能撤销一次。
+// 按用户和变更 ID 一次性取出快照，其他用户的撤销请求不会消耗该快照。
 Map<String, dynamic> _undoMemory(int userId, int changeId) {
-  final changes = _assistantMemoryChanges[userId];
-  if (changes == null) throw const _MockBiz(404, 4, '资源不存在');
-  final index = changes.indexWhere(
-    (item) => (item['id'] as num).toInt() == changeId,
-  );
-  if (index < 0) throw const _MockBiz(404, 4, '资源不存在');
-  final change = changes.removeAt(index);
-  final before = change['before'] is Map
-      ? Map<String, dynamic>.from(change['before'] as Map)
-      : null;
-  final after = change['after'] is Map
-      ? Map<String, dynamic>.from(change['after'] as Map)
-      : null;
-  final items = _assistantMemories.putIfAbsent(userId, () => []);
-  if (after != null) {
-    final id = (after['id'] as num).toInt();
-    items.removeWhere((item) => (item['id'] as num).toInt() == id);
-    if (before != null) items.add(_copyMap(before));
-  } else if (before != null) {
-    items.add(_copyMap(before));
-  }
-  if (before != null) return _copyMap(before);
-  if (after != null) return _copyMap(after);
-  throw const _MockBiz(404, 4, '资源不存在');
+  final change = _assistantMemoryChanges.remove((userId, changeId));
+  if (change == null) throw const _MockBiz(404, 4, '资源不存在');
+  final items = _assistantMemories[userId]!;
+  final (:before, :after) = change;
+  if (after != null) items.removeWhere((item) => item['id'] == after['id']);
+  if (before != null) items.add(before);
+  return _copyMap(before ?? after!);
 }

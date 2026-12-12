@@ -21,6 +21,42 @@ void main() {
   );
   Map<String, dynamic> decode(mock.MockRouterResponse response) =>
       jsonDecode(response.body) as Map<String, dynamic>;
+  test('memory changes can be undone once and only by their owner', () {
+    const path = '/api/v2/assistant/memory';
+    final added = decode(
+      request('POST', path, {
+        'target': 'user',
+        'content': '中文',
+        'requestId': 'add',
+      }),
+    );
+    final id = added['entry']['id'];
+    final originalVersion = added['entry']['version'];
+    final edit = decode(
+      request('PATCH', '$path/$id', {
+        'version': originalVersion,
+        'content': '简短回答',
+        'requestId': 'edit',
+      }),
+    );
+    final version = edit['entry']['version'];
+    expect(
+      request('DELETE', '$path/$id?version=$originalVersion').statusCode,
+      409,
+    );
+    final deleted = decode(
+      request('DELETE', '$path/$id?version=$version&requestId=delete'),
+    );
+    final undo = "$path/changes/${deleted['changeId']}/undo";
+    expect(request('POST', undo, {}, 2).statusCode, 404);
+    final restored = request('POST', undo);
+    expect(restored.statusCode, 200);
+    expect(decode(restored)['entry']['content'], '简短回答');
+    expect(request('POST', undo).statusCode, 404);
+    final items = decode(request('GET', '$path?target=user'))['items'] as List;
+    expect(items.singleWhere((item) => item['id'] == id)['content'], '简短回答');
+  });
+
   test(
     'research mock waits for real choices and preserves answer snapshots',
     () {

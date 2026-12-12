@@ -365,7 +365,7 @@ MockRouterResponse _routeV2(
           throw const _MockBiz(405, 1, '未知错误');
       }
 
-    case [_, _, 'assistant', 'memory', 'changes', final id]
+    case [_, _, 'assistant', 'memory', 'changes', final id, 'undo']
         when method == 'POST':
       _requireAuth(auth);
       return _jsonResponse({'entry': _undoMemory(auth.userId, _pathId(id))});
@@ -374,10 +374,18 @@ MockRouterResponse _routeV2(
       _requireAuth(auth);
       final id = _pathId(rawId);
       if (method == 'PATCH') {
-        return _jsonResponse(_replaceMemory(auth.userId, id, body));
+        return _jsonResponse(_editMemory(auth.userId, id, body, remove: false));
       }
       _requireMethod(method, 'DELETE');
-      return _jsonResponse(_removeMemory(auth.userId, id, query, body));
+      return _jsonResponse(
+        _editMemory(
+          auth.userId,
+          id,
+          body,
+          remove: true,
+          version: int.tryParse(query['version'] ?? ''),
+        ),
+      );
   }
   throw const _MockBiz(404, 4, '资源不存在');
 }
