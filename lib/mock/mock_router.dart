@@ -53,16 +53,6 @@ class _Auth {
   bool get isAuthenticated => state == 'authenticated' && userId > 0;
 }
 
-/// 只取响应体的便捷入口，供只关心 JSON 内容的测试使用。
-String dispatch(
-  String method,
-  String path,
-  String requestBody, {
-  Map<String, String> headers = const {},
-}) {
-  return dispatchResponse(method, path, requestBody, headers: headers).body;
-}
-
 /// Mock 网关总入口：首次调用时播种内存状态，解析鉴权与 JSON 请求体后按 `/api/v1`、
 /// `/api/v2` 分派到各处理函数；业务错误与未预期异常都转成网关格式的错误响应。
 ///
@@ -76,55 +66,35 @@ MockRouterResponse dispatchResponse(
   _ensureState();
   final uri = Uri.parse('http://mock$path');
   final segments = uri.pathSegments;
-  final query = uri.queryParameters;
   final auth = _parseAuth(headers);
   final isMultipart = requestBody.startsWith('<multipart-');
-
-  Map<String, dynamic>? body;
-  var malformed = false;
-  if (requestBody.isNotEmpty && !isMultipart) {
-    try {
-      final decoded = decodeApiJson(requestBody);
-      if (decoded is Map<String, dynamic>) {
-        body = decoded;
-      } else {
-        malformed = true;
-      }
-    } catch (_) {
-      malformed = true;
-    }
-  }
-
-  // 先拒绝非对象 JSON，再按版本前缀分派；其余路径一律 404。
   try {
-    if (malformed) {
+    final body = requestBody.isEmpty || isMultipart
+        ? const <String, dynamic>{}
+        : tryDecodeApiJson(requestBody);
+    if (body is! Map<String, dynamic>) {
       throw const _MockBiz(400, 2, '参数错误');
     }
-    if (segments.length < 2 || segments[0] != 'api') {
-      throw const _MockBiz(404, 4, '资源不存在');
-    }
-    if (segments[1] == 'v2') {
-      return _routeV2(
-        method.toUpperCase(),
+    final verb = method.toUpperCase();
+    return switch (segments) {
+      ['api', 'v1', ...] => _routeV1(
+        verb,
         segments,
-        query,
+        uri.queryParameters,
+        body,
+        isMultipart,
+        auth,
+      ),
+      ['api', 'v2', ...] => _routeV2(
+        verb,
+        segments,
+        uri.queryParameters,
         body,
         auth,
         headers,
-      );
-    }
-    if (segments[1] == 'v1') {
-      return _routeV1(
-        method.toUpperCase(),
-        segments,
-        query,
-        body,
-        requestBody,
-        isMultipart,
-        auth,
-      );
-    }
-    throw const _MockBiz(404, 4, '资源不存在');
+      ),
+      _ => throw const _MockBiz(404, 4, '资源不存在'),
+    };
   } on _MockBiz catch (error) {
     return _errorResponse(error.statusCode, error.code, error.message, auth);
   } catch (error, stackTrace) {
@@ -140,8 +110,7 @@ MockRouterResponse _routeV1(
   String method,
   List<String> segments,
   Map<String, String> query,
-  Map<String, dynamic>? body,
-  String requestBody,
+  Map<String, dynamic> body,
   bool isMultipart,
   _Auth auth,
 ) {
@@ -159,111 +128,85 @@ MockRouterResponse _routeV1(
       });
     case 'api/v1/auth/login':
       _requireMethod(method, 'POST');
-      return _jsonResponse(_login(body ?? const {}));
+      return _jsonResponse(_login(body));
     case 'api/v1/auth/register':
       _requireMethod(method, 'POST');
-      return _jsonResponse(_register(body ?? const {}));
+      return _jsonResponse(_register(body));
     case 'api/v1/auth/refresh':
       _requireMethod(method, 'POST');
-      return _jsonResponse(_refreshTokens(body ?? const {}));
+      return _jsonResponse(_refreshTokens(body));
     case 'api/v1/auth/verify-code':
       _requireMethod(method, 'POST');
-      return _sendVerifyCode(body ?? const {});
+      return _sendVerifyCode(body);
     case 'api/v1/posts':
       _requireMethod(method, 'GET');
       return _withAuthState(auth, _jsonResponse(_postList(query, auth)));
     case 'api/v1/user/profile':
-      _requireMethod(method, 'PUT');
-      _requireAuth(auth);
-      return _updateProfile(auth.userId, body ?? const {});
+      _requireMethod(method, 'PUT', auth: auth);
+      return _updateProfile(auth.userId, body);
     case 'api/v1/user/follow':
-      _requireAuth(auth);
-      if (method == 'POST') {
-        return _follow(auth.userId, body ?? const {}, follow: true);
-      }
-      if (method == 'DELETE') {
-        return _follow(auth.userId, body ?? const {}, follow: false);
-      }
-      throw const _MockBiz(405, 1, '未知错误');
+      final enabled = _toggle(method, auth);
+      return _follow(auth.userId, body, follow: enabled);
     case 'api/v1/comment':
-      _requireMethod(method, 'POST');
-      _requireAuth(auth);
-      return _jsonResponse(_createComment(auth.userId, body ?? const {}));
+      _requireMethod(method, 'POST', auth: auth);
+      return _jsonResponse(_createComment(auth.userId, body));
     case 'api/v1/like':
-      _requireAuth(auth);
-      if (method == 'POST') {
-        return _like(auth.userId, body ?? const {}, like: true);
-      }
-      if (method == 'DELETE') {
-        return _like(auth.userId, body ?? const {}, like: false);
-      }
-      throw const _MockBiz(405, 1, '未知错误');
+      final enabled = _toggle(method, auth);
+      return _like(auth.userId, body, like: enabled);
     case 'api/v1/favorite':
-      _requireAuth(auth);
-      if (method == 'POST') {
-        return _favorite(auth.userId, body ?? const {}, favorite: true);
-      }
-      if (method == 'DELETE') {
-        return _favorite(auth.userId, body ?? const {}, favorite: false);
-      }
-      throw const _MockBiz(405, 1, '未知错误');
+      final enabled = _toggle(method, auth);
+      return _favorite(auth.userId, body, favorite: enabled);
     case 'api/v1/media/image':
-      _requireMethod(method, 'POST');
-      _requireAuth(auth);
+      _requireMethod(method, 'POST', auth: auth);
       if (!isMultipart) throw const _MockBiz(400, 2, '参数错误');
       return _jsonResponse(_uploadImage());
   }
 
-  // 带路径 ID 的读取与删除：帖子详情、评论列表/回复、删除评论、用户资料与用户帖子/收藏。
-  if (segments.length == 4 && segments[2] == 'post') {
-    _requireMethod(method, 'GET');
-    return _withAuthState(
-      auth,
-      _jsonResponse(_getPost(_pathId(segments[3]), auth)),
-    );
+  // 用户帖子与收藏不带 OptionalAuth，读取时忽略浏览者身份。
+  const anonymous = _Auth('anonymous', 0);
+  switch (segments) {
+    case [_, _, 'post', final id]:
+      _requireMethod(method, 'GET');
+      return _withAuthState(auth, _jsonResponse(_getPost(_pathId(id), auth)));
+    case [_, _, 'comments', final id]:
+      _requireMethod(method, 'GET');
+      return _withAuthState(
+        auth,
+        _jsonResponse(_commentList(_pathId(id), query)),
+      );
+    case [_, _, 'comments', final id, 'replies']:
+      _requireMethod(method, 'GET');
+      return _withAuthState(
+        auth,
+        _jsonResponse(_commentReplies(_pathId(id), query)),
+      );
+    case [_, _, 'comment', final id]:
+      _requireMethod(method, 'DELETE', auth: auth);
+      return _deleteComment(auth.userId, _pathId(id));
+    case [_, _, 'user', final id]:
+      _requireMethod(method, 'GET');
+      return _withAuthState(auth, _jsonResponse(_getUser(_pathId(id), auth)));
+    case [_, _, 'users', final id, final resource]:
+      _requireMethod(method, 'GET');
+      final userId = _pathId(id);
+      if (resource == 'posts') {
+        return _jsonResponse(_userPosts(userId, query, anonymous));
+      }
+      if (resource == 'favorites') {
+        return _jsonResponse(_userFavorites(userId, query, anonymous));
+      }
   }
-  if (segments.length == 4 && segments[2] == 'comments') {
-    _requireMethod(method, 'GET');
-    return _withAuthState(
-      auth,
-      _jsonResponse(_commentList(_pathId(segments[3]), query)),
-    );
-  }
-  if (segments.length == 5 &&
-      segments[2] == 'comments' &&
-      segments[4] == 'replies') {
-    _requireMethod(method, 'GET');
-    return _withAuthState(
-      auth,
-      _jsonResponse(_commentReplies(_pathId(segments[3]), query)),
-    );
-  }
-  if (segments.length == 4 && segments[2] == 'comment') {
-    _requireMethod(method, 'DELETE');
-    _requireAuth(auth);
-    return _deleteComment(auth.userId, _pathId(segments[3]));
-  }
-  if (segments.length == 4 && segments[2] == 'user') {
-    _requireMethod(method, 'GET');
-    return _withAuthState(
-      auth,
-      _jsonResponse(_getUser(_pathId(segments[3]), auth)),
-    );
-  }
-  if (segments.length == 5 && segments[2] == 'users') {
-    _requireMethod(method, 'GET');
-    final userId = _pathId(segments[3]);
-    // Gateway does not attach OptionalAuth here, so viewer identity is ignored.
-    const publicAuth = _Auth('anonymous', 0);
-    if (segments[4] == 'posts') {
-      return _jsonResponse(_userPosts(userId, query, publicAuth));
-    }
-    if (segments[4] == 'favorites') {
-      return _jsonResponse(_userFavorites(userId, query, publicAuth));
-    }
-  }
-
   throw const _MockBiz(404, 4, '资源不存在');
+}
+
+// 关系变更接口先检查身份，再由 HTTP 动词选择建立或取消。
+bool _toggle(String method, _Auth auth) {
+  _requireAuth(auth);
+  return switch (method) {
+    'POST' => true,
+    'DELETE' => false,
+    _ => throw const _MockBiz(405, 1, '未知错误'),
+  };
 }
 
 // v2 路由：Feed、行为上报、搜索、Agent、个性化、发帖与私信，
@@ -272,7 +215,7 @@ MockRouterResponse _routeV2(
   String method,
   List<String> segments,
   Map<String, String> query,
-  Map<String, dynamic>? body,
+  Map<String, dynamic> body,
   _Auth auth,
   Map<String, String> headers,
 ) {
@@ -283,8 +226,7 @@ MockRouterResponse _routeV2(
       _requireMethod(method, 'GET');
       return _withAuthState(auth, _recommendFeed(query, auth));
     case 'api/v2/feed/follow':
-      _requireMethod(method, 'GET');
-      _requireAuth(auth);
+      _requireMethod(method, 'GET', auth: auth);
       return _followFeed(query, auth);
     case 'api/v2/behavior/events':
       _requireMethod(method, 'POST');
@@ -304,7 +246,7 @@ MockRouterResponse _routeV2(
         return _jsonResponse(_consentOf(auth.userId));
       }
       _requireMethod(method, 'POST');
-      final granted = body?['granted'] == true;
+      final granted = body['granted'] == true;
       _agentConsent[auth.userId] = {
         'granted': granted,
         'grantedAt': granted ? DateTime.now().millisecondsSinceEpoch : 0,
@@ -314,12 +256,10 @@ MockRouterResponse _routeV2(
       };
       return _jsonResponse(const {});
     case 'api/v2/assistant/thread':
-      _requireMethod(method, 'GET');
-      _requireAuth(auth);
+      _requireMethod(method, 'GET', auth: auth);
       return _jsonResponse({'thread': _threadOf(auth.userId)});
     case 'api/v2/assistant/thread/read':
-      _requireMethod(method, 'POST');
-      _requireAuth(auth);
+      _requireMethod(method, 'POST', auth: auth);
       return _jsonResponse(_markAssistantRead(auth.userId));
     case 'api/v2/assistant/messages':
       _requireAuth(auth);
@@ -327,12 +267,9 @@ MockRouterResponse _routeV2(
         return _jsonResponse(_listAssistantMessages(auth.userId, query));
       }
       _requireMethod(method, 'POST');
-      return _jsonResponse(
-        _postAssistantMessage(auth.userId, body ?? const {}),
-      );
+      return _jsonResponse(_postAssistantMessage(auth.userId, body));
     case 'api/v2/assistant/history':
-      _requireMethod(method, 'DELETE');
-      _requireAuth(auth);
+      _requireMethod(method, 'DELETE', auth: auth);
       _deleteAssistantHistory(auth.userId);
       return _jsonResponse(const {});
     case 'api/v2/assistant/memory':
@@ -341,16 +278,14 @@ MockRouterResponse _routeV2(
         return _jsonResponse(_listMemory(auth.userId, query['target']));
       }
       _requireMethod(method, 'POST');
-      return _jsonResponse(_addMemory(auth.userId, body ?? const {}));
+      return _jsonResponse(_addMemory(auth.userId, body));
     case 'api/v2/assistant/memory/batch':
-      _requireMethod(method, 'POST');
-      _requireAuth(auth);
-      return _jsonResponse(_batchMemory(auth.userId, body ?? const {}));
+      _requireMethod(method, 'POST', auth: auth);
+      return _jsonResponse(_batchMemory(auth.userId, body));
     case 'api/v2/assistant/recommend/feedback':
-      _requireMethod(method, 'POST');
-      _requireAuth(auth);
-      final postId = body?['postId'];
-      final reason = body?['reason']?.toString().trim() ?? '';
+      _requireMethod(method, 'POST', auth: auth);
+      final postId = body['postId'];
+      final reason = body['reason']?.toString().trim() ?? '';
       if (!_isPositiveId(postId) || reason.isEmpty) {
         throw const _MockBiz(400, 2, '参数错误');
       }
@@ -367,112 +302,83 @@ MockRouterResponse _routeV2(
         });
       }
       if (method == 'PUT') {
-        _personalizationEnabled[auth.userId] = body?['enabled'] == true;
+        _personalizationEnabled[auth.userId] = body['enabled'] == true;
         return _jsonResponse(const {});
       }
       throw const _MockBiz(405, 1, '未知错误');
     case 'api/v2/post':
-      _requireMethod(method, 'POST');
-      _requireAuth(auth);
-      return _jsonResponse(_createPost(auth.userId, body ?? const {}));
+      _requireMethod(method, 'POST', auth: auth);
+      return _jsonResponse(_createPost(auth.userId, body));
     case 'api/v2/messages':
-      _requireMethod(method, 'POST');
-      _requireAuth(auth);
-      return _jsonResponse(_sendMessage(auth.userId, body ?? const {}));
+      _requireMethod(method, 'POST', auth: auth);
+      return _jsonResponse(_sendMessage(auth.userId, body));
     case 'api/v2/messages/conversations':
-      _requireMethod(method, 'GET');
-      _requireAuth(auth);
+      _requireMethod(method, 'GET', auth: auth);
       return _jsonResponse(_conversationList(query));
     case 'api/v2/messages/unread':
-      _requireMethod(method, 'GET');
-      _requireAuth(auth);
+      _requireMethod(method, 'GET', auth: auth);
       return _jsonResponse(_unreadSummary());
   }
 
-  // 广告与审核子路由不匹配时返回 null，继续向下匹配。
-  final ads = _routeAds(method, segments, query, body, auth, headers);
-  if (ads != null) return ads;
-  final review = _routeReview(method, segments, body, auth);
-  if (review != null) return review;
-
-  // 带路径 ID 的路由：编辑/删除帖子、会话消息与已读、Agent 运行控制、记忆撤销与修改。
-  if (segments.length == 4 && segments[2] == 'post') {
-    _requireAuth(auth);
-    final postId = _pathId(segments[3]);
-    if (method == 'PUT') {
-      return _jsonResponse(_updatePost(auth.userId, postId, body ?? const {}));
-    }
-    if (method == 'DELETE') {
-      _deletePost(auth.userId, postId, body ?? const {});
+  switch (segments) {
+    case [_, _, 'ads', ...final rest]:
+      return _routeAds(method, rest, body, auth);
+    case [_, _, 'review', ...final rest]:
+      return _routeReview(method, rest, body, auth);
+    case [_, _, 'post', final id]:
+      _requireAuth(auth);
+      final postId = _pathId(id);
+      if (method == 'PUT') {
+        return _jsonResponse(_updatePost(auth.userId, postId, body));
+      }
+      _requireMethod(method, 'DELETE');
+      _deletePost(auth.userId, postId, body);
       return _jsonResponse(const {});
-    }
-    throw const _MockBiz(405, 1, '未知错误');
-  }
 
-  if (segments.length >= 5 &&
-      segments[2] == 'messages' &&
-      segments[3] == 'conversations') {
-    _requireAuth(auth);
-    final conversationId = _pathId(segments[4]);
-    if (segments.length == 5 && method == 'GET') {
-      return _jsonResponse(_conversationMessages(conversationId, query));
-    }
-    if (segments.length == 6 && segments[5] == 'read' && method == 'POST') {
-      return _markRead(conversationId);
-    }
-  }
+    case [_, _, 'messages', 'conversations', final id, ...final tail]:
+      _requireAuth(auth);
+      final conversationId = _pathId(id);
+      if (tail.isEmpty && method == 'GET') {
+        return _jsonResponse(_conversationMessages(conversationId, query));
+      }
+      if (tail.length == 1 && tail.first == 'read' && method == 'POST') {
+        return _markRead(conversationId);
+      }
 
-  if (segments.length == 6 &&
-      segments[2] == 'assistant' &&
-      segments[3] == 'runs') {
-    _requireAuth(auth);
-    final runId = _pathId(segments[4]);
-    if (segments[5] == 'events' && method == 'GET') {
-      return _streamAssistantRunEvents(auth.userId, runId, query, headers);
-    }
-    if (segments[5] == 'cancel' && method == 'POST') {
-      _cancelAssistantRun(auth.userId, runId);
-      return _jsonResponse(const {});
-    }
-    if (segments[5] == 'confirm' && method == 'POST') {
-      _confirmAssistantRun(auth.userId, runId, body ?? const {});
-      return _jsonResponse(const {});
-    }
-    if (segments[5] == 'answers' && method == 'POST') {
-      return _jsonResponse(
-        _answerResearchQuestions(auth.userId, runId, body ?? const {}),
-      );
-    }
-    throw const _MockBiz(405, 1, '未知错误');
-  }
+    case [_, _, 'assistant', 'runs', final id, final action]:
+      _requireAuth(auth);
+      final runId = _pathId(id);
+      switch ((method, action)) {
+        case ('GET', 'events'):
+          return _streamAssistantRunEvents(auth.userId, runId, query, headers);
+        case ('POST', 'cancel'):
+          _cancelAssistantRun(auth.userId, runId);
+          return _jsonResponse(const {});
+        case ('POST', 'confirm'):
+          _confirmAssistantRun(auth.userId, runId, body);
+          return _jsonResponse(const {});
+        case ('POST', 'answers'):
+          return _jsonResponse(
+            _answerResearchQuestions(auth.userId, runId, body),
+          );
+        default:
+          throw const _MockBiz(405, 1, '未知错误');
+      }
 
-  if (segments.length == 6 &&
-      segments[2] == 'assistant' &&
-      segments[3] == 'memory' &&
-      segments[4] == 'changes' &&
-      method == 'POST') {
-    _requireAuth(auth);
-    return _jsonResponse({
-      'entry': _undoMemory(auth.userId, _pathId(segments[5])),
-    });
-  }
+    case [_, _, 'assistant', 'memory', 'changes', final id]
+        when method == 'POST':
+      _requireAuth(auth);
+      return _jsonResponse({'entry': _undoMemory(auth.userId, _pathId(id))});
 
-  if (segments.length == 5 &&
-      segments[2] == 'assistant' &&
-      segments[3] == 'memory') {
-    _requireAuth(auth);
-    final id = _pathId(segments[4]);
-    if (method == 'PATCH') {
-      return _jsonResponse(_replaceMemory(auth.userId, id, body ?? const {}));
-    }
-    if (method == 'DELETE') {
-      return _jsonResponse(
-        _removeMemory(auth.userId, id, query, body ?? const {}),
-      );
-    }
-    throw const _MockBiz(405, 1, '未知错误');
+    case [_, _, 'assistant', 'memory', final rawId]:
+      _requireAuth(auth);
+      final id = _pathId(rawId);
+      if (method == 'PATCH') {
+        return _jsonResponse(_replaceMemory(auth.userId, id, body));
+      }
+      _requireMethod(method, 'DELETE');
+      return _jsonResponse(_removeMemory(auth.userId, id, query, body));
   }
-
   throw const _MockBiz(404, 4, '资源不存在');
 }
 

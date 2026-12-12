@@ -101,12 +101,12 @@ MockRouterResponse _followFeed(Map<String, String> query, _Auth auth) {
 
 // 行为批量上报：逐条校验并返回每条的受理结果，同一 clientEventId 重放得到同一 eventId；
 // 整批以 202 返回，单条拒绝不影响其余事件。
-MockRouterResponse _behaviorEvents(Map<String, dynamic>? body, _Auth auth) {
-  final anonymousId = body?['anonymousId']?.toString().trim() ?? '';
+MockRouterResponse _behaviorEvents(Map<String, dynamic> body, _Auth auth) {
+  final anonymousId = body['anonymousId']?.toString().trim() ?? '';
   if (!auth.isAuthenticated && anonymousId.isEmpty) {
     throw const _MockBiz(400, 2, '匿名行为必须提供 anonymousId');
   }
-  final rawEvents = body?['events'];
+  final rawEvents = body['events'];
   if (rawEvents is! List || rawEvents.isEmpty || rawEvents.length > 100) {
     throw const _MockBiz(400, 2, '行为事件数量必须在 1 到 100 之间');
   }

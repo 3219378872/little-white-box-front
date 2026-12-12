@@ -85,48 +85,37 @@ List<Map<String, dynamic>> _mockSponsoredSlots(
   return slots;
 }
 
-// `/api/v2/ads/**` 路由，非广告路径返回 null 交回上层继续匹配。
-// 举报与隐藏允许匿名（以 sessionId 识别观看者），其余接口要求登录。
-MockRouterResponse? _routeAds(
+// 举报与隐藏都允许匿名访问，举报同时隐藏广告。
+MockRouterResponse _routeAds(
   String method,
-  List<String> segments,
-  Map<String, String> query,
-  Map<String, dynamic>? body,
+  List<String> rest,
+  Map<String, dynamic> body,
   _Auth auth,
-  Map<String, String> headers,
 ) {
-  if (segments.length < 3 || segments[2] != 'ads') return null;
-  final rest = segments.sublist(3);
-  // 举报：同时对该观看者隐藏广告；counted 表示是否为首次计数的举报。
-  if (rest.length == 2 && rest[1] == 'report') {
+  if (rest.length == 2 && (rest.last == 'hide' || rest.last == 'report')) {
     _requireMethod(method, 'POST');
-    final sessionId = body?['sessionId']?.toString().trim() ?? '';
-    final reason = body?['reason']?.toString().trim() ?? '';
+    final report = rest.last == 'report';
+    final sessionId = body['sessionId']?.toString().trim() ?? '';
     if ((!auth.isAuthenticated && sessionId.isEmpty) ||
-        !_mockReportReasons.contains(reason)) {
+        (report &&
+            !_mockReportReasons.contains(
+              body['reason']?.toString().trim() ?? '',
+            ))) {
       throw const _MockBiz(400, 2, '参数错误');
     }
     final viewer = auth.isAuthenticated ? 'u:${auth.userId}' : 's:$sessionId';
-    final adId = _pathId(rest[0]);
-    _hiddenAds.add('$viewer:$adId');
-    return _jsonResponse({'counted': _adReports.add('$viewer:$adId')});
-  }
-  if (rest.length == 2 && rest[1] == 'hide') {
-    _requireMethod(method, 'POST');
-    final sessionId = body?['sessionId']?.toString().trim() ?? '';
-    if (!auth.isAuthenticated && sessionId.isEmpty) {
-      throw const _MockBiz(400, 2, '参数错误');
-    }
-    final viewer = auth.isAuthenticated ? 'u:${auth.userId}' : 's:$sessionId';
-    _hiddenAds.add('$viewer:${_pathId(rest[0])}');
-    return _jsonResponse({'ok': true});
+    final key = '$viewer:${_pathId(rest.first)}';
+    _hiddenAds.add(key);
+    return _jsonResponse(
+      report ? {'counted': _adReports.add(key)} : {'ok': true},
+    );
   }
   _requireAuth(auth);
   // 广告控制台：列表与创建。
   if (rest.isEmpty) {
     if (method == 'GET') return _jsonResponse(_listMockAds(auth.userId));
     _requireMethod(method, 'POST');
-    return _jsonResponse({'ad': _writeMockAd(auth.userId, null, body ?? {})});
+    return _jsonResponse({'ad': _writeMockAd(auth.userId, null, body)});
   }
   // 广告主资料、资质与投放政策（政策表为演示数据）。
   switch (rest.join('/')) {
@@ -141,13 +130,13 @@ MockRouterResponse? _routeAds(
       _requireMethod(method, 'PUT');
       return _jsonResponse({
         'found': true,
-        'advertiser': _applyMockAdvertiser(auth.userId, body ?? {}),
+        'advertiser': _applyMockAdvertiser(auth.userId, body),
       });
     case 'advertiser/qualifications':
       _requireMethod(method, 'POST');
       return _jsonResponse({
         'found': true,
-        'advertiser': _addMockQualification(auth.userId, body ?? {}),
+        'advertiser': _addMockQualification(auth.userId, body),
       });
     case 'policies':
       _requireMethod(method, 'GET');
@@ -209,7 +198,7 @@ MockRouterResponse? _routeAds(
       return _jsonResponse({'ad': _ownedAd(auth.userId, adId)});
     }
     _requireMethod(method, 'PUT');
-    return _jsonResponse({'ad': _writeMockAd(auth.userId, adId, body ?? {})});
+    return _jsonResponse({'ad': _writeMockAd(auth.userId, adId, body)});
   }
   throw const _MockBiz(404, 4, '资源不存在');
 }
@@ -420,18 +409,17 @@ Map<String, dynamic> _writeMockAd(
   return _publicAd(ad);
 }
 
-// `/api/v2/review/**` 路由，非审核路径返回 null。只有固定的审核员（用户 1）具备角色，
+// 只有固定的审核员（用户 1）具备角色，
 // 其他登录用户只能访问 `me`；续租、释放与提交结论要求持有有效租约。
-MockRouterResponse? _routeReview(
+MockRouterResponse _routeReview(
   String method,
-  List<String> segments,
-  Map<String, dynamic>? body,
+  List<String> parts,
+  Map<String, dynamic> body,
   _Auth auth,
 ) {
-  if (segments.length < 3 || segments[2] != 'review') return null;
   _requireAuth(auth);
   final reviewer = auth.userId == _mockReviewerId;
-  final rest = segments.sublist(3).join('/');
+  final rest = parts.join('/');
   if (rest == 'me') {
     _requireMethod(method, 'GET');
     return _jsonResponse({
@@ -465,7 +453,7 @@ MockRouterResponse? _routeReview(
   // 领取任务：取第一个匹配用途的待审任务并加租约。
   if (rest == 'tasks/claim') {
     _requireMethod(method, 'POST');
-    final purpose = body?['purpose']?.toString() ?? '';
+    final purpose = body['purpose']?.toString() ?? '';
     for (final task in _reviewTasks.values) {
       if (task['status'] != 'human_pending') continue;
       if (purpose.isNotEmpty && task['purpose'] != purpose) continue;
@@ -474,7 +462,6 @@ MockRouterResponse? _routeReview(
     }
     return _jsonResponse({'found': false, 'task': null});
   }
-  final parts = segments.sublist(3);
   if (parts.length >= 2 && parts[0] == 'tasks') {
     final task = _reviewTasks[_pathId(parts[1])];
     if (task == null) throw const _MockBiz(404, 2001, '内容不存在');
@@ -504,7 +491,7 @@ MockRouterResponse? _routeReview(
           task['claimer'] = 0;
           return _jsonResponse({'ok': true});
         case 'decision':
-          return _jsonResponse(_decideMockTask(task, body ?? {}));
+          return _jsonResponse(_decideMockTask(task, body));
       }
     }
   }
@@ -526,7 +513,7 @@ void _leaseMockTask(Map<String, dynamic> task, int userId) {
 void _requireMockLease(
   Map<String, dynamic> task,
   int userId,
-  Map<String, dynamic>? body,
+  Map<String, dynamic> body,
 ) {
   if (task['status'] == 'decided') {
     throw const _MockBiz(409, 7004, '任务已有结论');
@@ -535,7 +522,7 @@ void _requireMockLease(
     task['status'] = 'superseded';
     throw const _MockBiz(410, 7002, '任务已作废');
   }
-  final generation = (body?['leaseGeneration'] as num?)?.toInt();
+  final generation = (body['leaseGeneration'] as num?)?.toInt();
   if (task['failure'] == 'lease_lost' ||
       task['claimer'] != userId ||
       task['status'] != 'claimed' ||

@@ -14,12 +14,14 @@ void main() {
 
     Map<String, dynamic> request(String method, String path, [Object? body]) {
       return jsonDecode(
-        mock_router.dispatch(
-          method,
-          path,
-          body == null ? '' : jsonEncode(body),
-          headers: headers,
-        ),
+        mock_router
+            .dispatchResponse(
+              method,
+              path,
+              body == null ? '' : jsonEncode(body),
+              headers: headers,
+            )
+            .body,
       ) as Map<String, dynamic>;
     }
 
@@ -69,7 +71,9 @@ void main() {
 
     PostItem post(int id) => PostItem.fromJson(
       jsonDecode(
-        mock_router.dispatch('GET', '/api/v1/post/$id', '', headers: headers),
+        mock_router
+            .dispatchResponse('GET', '/api/v1/post/$id', '', headers: headers)
+            .body,
       ) as Map<String, dynamic>,
     );
 
@@ -96,8 +100,9 @@ void main() {
 
   test('authors may like their own posts like on the backend', () {
     final authorId =
-        (jsonDecode(mock_router.dispatch('GET', '/api/v1/post/1', ''))
-                as Map<String, dynamic>)['authorId']
+        (jsonDecode(
+              mock_router.dispatchResponse('GET', '/api/v1/post/1', '').body,
+            ) as Map<String, dynamic>)['authorId']
             as int;
     final response = mock_router.dispatchResponse(
       'POST',

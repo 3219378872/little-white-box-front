@@ -30,9 +30,10 @@ int _pathId(String raw) {
   return value;
 }
 
-// 方法不匹配时返回 405。
-void _requireMethod(String actual, String expected) {
+// 部分接口先检查方法，方法匹配后才校验身份。
+void _requireMethod(String actual, String expected, {_Auth? auth}) {
   if (actual != expected) throw const _MockBiz(405, 1, '未知错误');
+  if (auth != null) _requireAuth(auth);
 }
 
 // 受保护接口要求有效登录，否则返回 401/1006，触发客户端刷新或登录流程。
