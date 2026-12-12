@@ -69,7 +69,10 @@ try {
     await click(page, original.first());
     const back = page.getByRole('button', { name: /^(Back|返回)$/ }).first();
     await back.waitFor();
-    await page.getByRole('button', { name: '盯本帖修订', exact: true }).waitFor({ timeout: 20000 });
+    await page.getByRole('button', { name: /^点赞 / }).waitFor({ timeout: 20000 });
+    const postTitle = await page.getByRole('heading', { level: 2 }).first()
+      .evaluate(element => (element.getAttribute('aria-label') || element.textContent).trim());
+    assert(postTitle && visibleLabels.includes(postTitle), 'the opened post must be one of the cited sources');
     await page.waitForLoadState('networkidle');
     await page.screenshot({ path: `${output}/${variant.name}-post.png` });
     await click(page, back);
